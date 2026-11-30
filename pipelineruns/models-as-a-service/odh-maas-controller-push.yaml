@@ -28,12 +28,6 @@ spec:
     value: maas-controller/Dockerfile
   - name: path-context
     value: .
-  - name: build-platforms
-    value:
-    - linux/x86_64
-    - linux/arm64
-    - linux/ppc64le
-    - linux/s390x
   pipelineRef:
     resolver: git
     params:
@@ -44,7 +38,7 @@ spec:
     - name: pathInRepo
       value: pipeline/multi-arch-container-build.yaml
   taskRunTemplate:
-    serviceAccountName: build-pipeline-odh-maas-controller
+    serviceAccountName: build-pipeline-odh-maas-controller-ci
   workspaces:
   - name: git-auth
     secret:

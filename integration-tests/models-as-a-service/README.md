@@ -16,7 +16,18 @@ Tekton **`Pipeline`** (`metadata.name: odh-pr-test-maas`). It runs MaaS e2e agai
 **How it is triggered**
 
 - PAC `PipelineRun` [`pipelineruns/models-as-a-service/maas-group-test.yaml`](../../pipelineruns/models-as-a-service/maas-group-test.yaml) resolves this file from `odh-konflux-central`.
-- Annotations: `pipelinesascode.tekton.dev/on-cel-expression: event == "group-test"` and optional `on-comment: "^/group-test"` for manual runs.
+- It runs only on the `/group-test` comment (`on-cel-expression: event == "group-test"`, `on-comment: "^/group-test$"`), on PRs to `main` and `stable`.
+- The PR builds set `enable-group-testing: "true"`, so the bot posts `/group-test` once they succeed. The group test then picks up the PR's own images. Comment `/group-test` by hand to re-run it.
+- PRs that only touch docs, `*.md`, `.github/` and similar files skip the builds, so they skip the group test too.
+- [`maas-group-test-oidc.yaml`](../../pipelineruns/models-as-a-service/maas-group-test-oidc.yaml) runs the same pipeline in OIDC mode, only when someone comments `/group-test-oidc`.
+
+**Image tags**
+
+| Build | Tag |
+| --- | --- |
+| PR to `main` or `stable` | `odh-pr`, `odh-pr-<commit>`, `odh-pr-<PR number>` |
+| Push to `main` | `latest` |
+| Push to `stable` | `odh-stable` |
 
 **Parameters**
 
