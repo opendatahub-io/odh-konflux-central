@@ -1,7 +1,5 @@
 apiVersion: tekton.dev/v1
 kind: PipelineRun
-# Builds quay.io/opendatahub/odh-openshell-e2e:<branch> on push to versioned
-# e2e-N.N branches (and e2e-N.N-ea.N).
 #
 metadata:
   annotations:
@@ -18,7 +16,7 @@ metadata:
     appstudio.openshift.io/application: opendatahub-builds
     appstudio.openshift.io/component: odh-openshell-e2e-ci
     pipelines.appstudio.openshift.io/type: build
-  name: odh-openshell-e2e-on-e2e-branch
+  name: odh-openshell-e2e-on-branch
   namespace: open-data-hub-tenant
 spec:
   params:
