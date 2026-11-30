@@ -11,10 +11,13 @@ spec:
     cross-instance isolation REST API pytest suites (no previous-version / upgrade).
     Manual only via /feast-power-group-test (see feast/.tekton/feast-power-group-test.yaml).
 
-    Prerequisite (Konflux tenant namespace, e.g. open-data-hub-tenant):
-      oc create secret generic feast-power-shared-kubeconfig \
-        --from-file=kubeconfig=/path/to/power-shared.kubeconfig \
-        -n open-data-hub-tenant
+    Prerequisites (Konflux tenant namespace open-data-hub-tenant):
+      1) Shared Power kubeconfig:
+         oc create secret generic feast-power-shared-kubeconfig \
+           --from-file=kubeconfig=/path/to/power-shared.kubeconfig \
+           -n open-data-hub-tenant
+      2) Pre-seed Power openshift-config/pull-secret with quay.io/rhoai*
+         (KRBP_IMG). Pipeline does not mount or inject Quay pull creds.
   params:
     - description: List of components in the group
       name: group-components
@@ -118,6 +121,8 @@ spec:
 
     # No provision-cluster: uses shared Power OpenShift via cluster-kubeconfig-secret.
     - name: deploy-and-test
+      # Cap deploy + suites at 2h (matches feast-power-group-test PipelineRun timeouts).
+      timeout: "2h"
       workspaces:
       - name: basic-auth
         workspace: git-auth
@@ -164,6 +169,9 @@ spec:
               - name: test-status
                 mountPath: /test-status
             script: |
+              # Unbuffered logs so cancel/timeout still leaves a trail in the UI.
+              export PYTHONUNBUFFERED=1
+              set -x
               STATUS_FILE="/test-status/deploy-and-e2e-status"
               echo "failed" > "$STATUS_FILE"
 
@@ -207,8 +215,12 @@ spec:
 
               export RUN_ON_OPENSHIFT_CI=true
               echo "Feature Store Operator E2E test run (shared Power cluster)"
+              # opendatahub/odh-kube-rbac-proxy lacks linux/ppc64le; use RHOAI multi-arch image.
+              # Digest matches feast-operator config/overlays/rhoai/params.env.
+              KRBP_IMG=quay.io/rhoai/odh-kube-rbac-proxy-rhel9@sha256:840104f3469c04edc40e5b42b3b797367f5cac55cef76fb9563f4f766e479e4f
               cd infra/feast-operator
-              make install && make deploy IMG=${FEAST_OPERATOR_CONTROLLER_IMAGE} FS_IMG=${FEAST_FEATURE_SERVER_IMAGE}
+              make install
+              make deploy IMG=${FEAST_OPERATOR_CONTROLLER_IMAGE} FS_IMG=${FEAST_FEATURE_SERVER_IMAGE} KRBP_IMG=${KRBP_IMG}
               oc wait --for condition=Available -n feast-operator-system deployment feast-operator-controller-manager
               
               E2E_RC=0
@@ -235,7 +247,7 @@ spec:
               uv run pytest -c sdk/python/pytest.ini sdk/python/tests/integration/rest_api/test_cross_instance_isolation.py --integration -s --timeout=1800 || ISOLATION_RC=$?
 
               cd infra/feast-operator
-              make undeploy IMG=${FEAST_OPERATOR_CONTROLLER_IMAGE} FS_IMG=${FEAST_FEATURE_SERVER_IMAGE} || true
+              make undeploy IMG=${FEAST_OPERATOR_CONTROLLER_IMAGE} FS_IMG=${FEAST_FEATURE_SERVER_IMAGE} KRBP_IMG=${KRBP_IMG} || true
 
               echo ""
               echo "=== Test Suite Results ==="
