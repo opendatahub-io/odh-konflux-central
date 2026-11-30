@@ -91,6 +91,7 @@ on:
           - openshell-dashboard
           - llm-d-kv-cache
           - opendatahub-db-operator
+          - kv-cache-evictor
       pr_target_branch:
         description: 'Target branch for the PR (e.g. main)'
         required: true
