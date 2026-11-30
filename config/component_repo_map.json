@@ -101,6 +101,9 @@
   "kuberay": {
     "odh-kuberay-operator-controller-ci": "opendatahub/kuberay-operator"
   },
+  "kv-cache-evictor": {
+    "odh-llm-d-kv-pvc-evictor-ci": "opendatahub/odh-llm-d-kv-pvc-evictor"
+  },
   "llama-stack-k8s-operator": {
     "llama-stack-k8s-operator-ci": "opendatahub/llama-stack-k8s-operator"
   },
