@@ -1,5 +1,7 @@
 apiVersion: tekton.dev/v1
 kind: PipelineRun
+# Builds quay.io/opendatahub/odh-openshell-e2e:<branch> on push to versioned
+# e2e-N.N branches (and e2e-N.N-ea.N).
 #
 metadata:
   annotations:
