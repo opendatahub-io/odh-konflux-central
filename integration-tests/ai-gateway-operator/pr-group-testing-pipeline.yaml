@@ -111,10 +111,10 @@ spec:
                       exit 1
                   fi
                   if [ "${GIT_COMMIT}" != "${GIT_REVISION}" ]; then
-                    echo "ERROR: ${COMPONENT_NAME} image commit ${GIT_COMMIT} does not match revision ${GIT_REVISION}" >&2
-                    exit 1
-                fi
-                echo "${COMPONENT_NAME} IMAGE: ${IMAGE}"
+                      echo "ERROR: ${COMPONENT_NAME} image commit ${GIT_COMMIT} does not match revision ${GIT_REVISION}" >&2
+                      exit 1
+                  fi
+                  echo "${COMPONENT_NAME} IMAGE: ${IMAGE}"
               done < <(echo "$COMPONENTS" | jq -r 'to_entries[] | @base64')
               echo -n "${PR_AUTHOR}" > "$(results.pull-request-author.path)"
               echo -n "${PR_NUMBER}" > "$(results.pull-request-number.path)"
@@ -239,71 +239,10 @@ spec:
 
               mkdir -p "${ARTIFACT_DIR}"
 
-              # Deploy the PR-built operator. Kustomize runs via `go run` from the
-              # Makefile (no binary needed); resolve-image-ref.sh returns digest-pinned
-              # snapshot refs unchanged.
-              make deploy IMG="${AI_GATEWAY_OPERATOR_IMAGE}"
-
-              # The e2e suite asserts the operator's status.module.version and
-              # buildSource against the *test binary's* ldflags metadata. On the
-              # GHA runner both are built in the same environment, so they match
-              # trivially; in this pipeline the operator is built by Konflux and
-              # the test binary here, in different environments (and the runner
-              # image exports its own VERSION, which would otherwise override the
-              # Makefile default). Probe the deployed operator's actual build
-              # metadata and pass it to the test so the assertions compare
-              # against the operator's real values.
-              # The CRD was applied moments ago by make deploy; wait for it to
-              # become Established and retry the apply — creating the CR
-              # immediately can race API discovery ("no matches for kind").
-              kubectl wait --for=condition=Established crd/aigateways.components.platform.opendatahub.io --timeout=180s
-              PROBE_APPLIED=""
-              for i in $(seq 1 12); do
-                if printf '%s\n' \
-                  'apiVersion: components.platform.opendatahub.io/v1alpha1' \
-                  'kind: AIGateway' \
-                  'metadata:' \
-                  '  name: default-aigateway' \
-                  'spec:' \
-                  '  aiGrid:' \
-                  '    managementState: Removed' \
-                  '  batchGateway:' \
-                  '    managementState: Removed' \
-                  '  modelsAsAService:' \
-                  '    managementState: Removed' \
-                  | kubectl apply -f - >/dev/null 2>>"${ARTIFACT_DIR}/probe.log"; then
-                  PROBE_APPLIED=yes
-                  break
-                fi
-                sleep 10
-              done
-              if [ -z "${PROBE_APPLIED}" ]; then
-                echo "ERROR: could not apply the version probe CR (see probe.log)" >&2
-                cat "${ARTIFACT_DIR}/probe.log" >&2 || true
-                exit 1
-              fi
-              PROBE_VERSION=""
-              for i in $(seq 1 60); do
-                PROBE_VERSION=$(kubectl get aigateways.components.platform.opendatahub.io default-aigateway -o jsonpath='{.status.module.version}' 2>/dev/null)
-                [ -n "${PROBE_VERSION}" ] && break
-                sleep 5
-              done
-              if [ -z "${PROBE_VERSION}" ]; then
-                echo "ERROR: could not read status.module.version from the version probe" >&2
-                kubectl get aigateways.components.platform.opendatahub.io default-aigateway -o yaml >&2 || true
-                exit 1
-              fi
-              PROBE_REPO=$(kubectl get aigateways.components.platform.opendatahub.io default-aigateway -o jsonpath='{.status.module.buildSource}' 2>/dev/null | cut -d@ -f1)
-              PROBE_BRANCH=$(kubectl get aigateways.components.platform.opendatahub.io default-aigateway -o jsonpath='{.status.module.buildSource}' 2>/dev/null | cut -d@ -f2 | cut -d/ -f1)
-              PROBE_COMMIT=$(kubectl get aigateways.components.platform.opendatahub.io default-aigateway -o jsonpath='{.status.module.buildSource}' 2>/dev/null | cut -d@ -f2 | cut -d/ -f2)
-              echo "probed operator build metadata: version=${PROBE_VERSION} repo=${PROBE_REPO} branch=${PROBE_BRANCH} commit=${PROBE_COMMIT}"
-              kubectl delete aigateways.components.platform.opendatahub.io default-aigateway --ignore-not-found >/dev/null 2>&1 || true
-
-              # Run the operator's Go e2e suite against the provisioned cluster,
-              # with the probed build metadata so the version/buildSource
-              # assertions reflect the deployed operator.
-              make test-e2e-run VERSION="${PROBE_VERSION}" GIT_REPO="${PROBE_REPO}" GIT_BRANCH="${PROBE_BRANCH}" GIT_COMMIT="${PROBE_COMMIT}" \
-                2>&1 | tee "${ARTIFACT_DIR}/e2e-test-output.log"
+              # Deploy the PR-built operator and run its e2e suite. The script lives
+              # in the operator repo, like the MaaS and AIGC prow_run_* scripts.
+              ./test/e2e/scripts/prow_run_ai_gateway_operator_test.sh \
+                2>&1 | tee "${ARTIFACT_DIR}/prow.log"
 
               echo "success" > "$STATUS_FILE"
           - name: must-gather
