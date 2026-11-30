@@ -10,12 +10,16 @@ from pathlib import Path
 from components.dashboard_cypress.verify_route import verify_dashboard_route_for_prepare
 from suite.constants import is_test_only_product
 from install.dsc_install import (
+    _dsc_models_as_service_management_state,
     _dsc_smoke_managed_components,
     batch_ensure_dsc_managed_for_smoke,
     components_need_models_as_service,
     dsc_component_management_state,
     ensure_dsc_component_managed,
     ensure_dsc_component_removed,
+    maas_parent_component_key,
+    maas_parent_management_state,
+    maas_submodule_json_path_label,
     reconcile_stale_dsc_components_for_smoke,
     smoke_enables_models_as_service,
     oc_run,
@@ -199,17 +203,43 @@ def _resync_maas_smoke_after_global_prep(smoke_id: str) -> bool:
             flush=True,
         )
     if smoke_id == "maas_billing":
-        try:
-            from install.dsc_install import ensure_dsc_models_as_service
+        from components.maas_billing.common import maas_smoke_acceptable_for_run
 
-            ensure_dsc_models_as_service()
-        except Exception as exc:
-            ok = False
+        mas_state = _dsc_models_as_service_management_state()
+        parent_key = maas_parent_component_key()
+        parent_state = maas_parent_management_state()
+        mas_acceptable, mas_reason = maas_smoke_acceptable_for_run()
+        # Skip only on a positive read of both spec levels: an unreadable parent
+        # probe must not be treated as repair-free, or a stranded child stays
+        # stranded. Removed child + Managed parent + stale ready also resyncs.
+        if mas_state == "Managed" and parent_state == "Managed" and mas_acceptable:
             print(
-                f"WARN: could not re-enable modelsAsService for {smoke_id}: {exc}",
-                file=sys.stderr,
+                "Skipping MaaS DSC modelsAsService resync "
+                f"(DSC {parent_key}=Managed, "
+                f"{maas_submodule_json_path_label()}=Managed; smoke prerequisites"
+                f" acceptable{': ' + mas_reason[:120] if mas_reason else ''})",
                 flush=True,
             )
+        else:
+            if mas_state != "Managed" or parent_state == "Removed":
+                print(
+                    "MaaS DSC spec drifted before pytest "
+                    f"(parent {parent_key}={parent_state or 'unknown'}, "
+                    f"{maas_submodule_json_path_label()}={mas_state or 'unknown'});"
+                    " re-asserting modelsAsService",
+                    flush=True,
+                )
+            try:
+                from install.dsc_install import ensure_dsc_models_as_service
+
+                ensure_dsc_models_as_service(wait_for_aigateway=False)
+            except Exception as exc:
+                ok = False
+                print(
+                    f"WARN: could not re-enable modelsAsService for {smoke_id}: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
     try:
         from components.maas_billing.database import ensure_maas_database
 

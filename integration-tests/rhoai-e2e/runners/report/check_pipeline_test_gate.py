@@ -1,26 +1,40 @@
 #!/usr/bin/env python3
-"""Fail test-finalize when requested gates have FAILURE or missing TEST_OUTPUT."""
+"""Fail the pipeline gate only on fatal outcomes, never on test content.
+
+The PipelineRun must stay green while component tests ran, whatever their result:
+failed or zero-passed component tests are shown as counts on the ``test-*`` TaskRuns
+and as a red/yellow ``test-finalize`` node, but they do not red the PipelineRun.
+
+Fatal (PipelineRun red):
+
+- no component results at all (no components ran, or nothing was collected)
+- unreadable component aggregate TEST_OUTPUT
+- BVT preflight produced no runnable result (cluster/provisioning not usable, so
+  the component tests never ran)
+
+Not fatal (PipelineRun green, task-level colour only): partial failures, all tests
+failed, zero passed, skipped-only gates.
+"""
 
 from __future__ import annotations
 
 import json
 import os
 import sys
+from pathlib import Path
 
 from _bootstrap import ensure_rhoai_e2e_path
 
 ensure_rhoai_e2e_path()
 
 from runners.report.pipeline_test_outputs import (
-    COMPONENT_AGGREGATE_GATE_KEY,
-    collect_bvt_smoke_outputs,
-    component_aggregate_requested,
-)
-from runners.report.pipelinerun_summary import list_pipeline_test_outputs, namespace_from_env, pipeline_run_name_from_env
+  COMPONENT_AGGREGATE_GATE_KEY, collect_bvt_smoke_outputs,
+  component_aggregate_requested)
+from runners.report.pipelinerun_summary import (list_pipeline_test_outputs,
+                                                namespace_from_env,
+                                                pipeline_run_name_from_env)
 from steps.check_test_output_gate import check_test_output_json
-from suite.test_output_pass_rate import gate_test_output_with_pass_rate_result
 from steps.tekton_incluster import list_taskruns_in_cluster
-
 
 def _workspace_gate_output_paths() -> tuple[str, str]:
     return (
@@ -39,17 +53,54 @@ def _collect_gate_outputs(taskruns: list[dict[str, object]]) -> dict[str, str]:
     )
 
 
+def _count(data: dict[str, object], *keys: str) -> int | None:
+    """Read a count field; ``None`` means the payload is unusable."""
+    for key in keys:
+        if key in data:
+            try:
+                return int(data.get(key) or 0)
+            except (TypeError, ValueError):
+                return None
+    return 0
+
+
 def _check_component_aggregate_gate(raw: str) -> tuple[int, str]:
+    """Red only when no component produced results; test content never reds the PLR."""
     if not raw:
-        return 1, f"{COMPONENT_AGGREGATE_GATE_KEY}: TEST_OUTPUT missing"
+        return 1, f"{COMPONENT_AGGREGATE_GATE_KEY}: TEST_OUTPUT missing (no components ran)"
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as exc:
         return 1, f"component tests: TEST_OUTPUT unreadable ({exc})"
     if not isinstance(data, dict):
         return 1, "component tests: TEST_OUTPUT is not a JSON object"
-    gate_data = gate_test_output_with_pass_rate_result(data)
-    return check_test_output_json(gate_data, gate_label="COMPONENT")
+    passed = _count(data, "successes", "passed")
+    failed = _count(data, "failures")
+    skipped = _count(data, "skipped")
+    if passed is None or failed is None or skipped is None:
+        return 1, "component tests: TEST_OUTPUT counts unreadable"
+    if passed + failed + skipped <= 0:
+        return 1, "component tests: no results collected (no components ran)"
+    note = str(data.get("note", "")).strip()
+    return 0, note or f"component tests ran ({passed} passed, {failed} failed)"
+
+
+def _check_bvt_preflight_gate(raw: str) -> tuple[int, str]:
+    """BVT red only when the preflight produced nothing runnable (cluster unusable)."""
+    if not raw:
+        return 1, "bvt: TEST_OUTPUT missing (cluster preflight produced no result)"
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        return 1, f"bvt: TEST_OUTPUT unreadable ({exc})"
+    if not isinstance(data, dict):
+        return 1, "bvt: TEST_OUTPUT is not a JSON object"
+    return check_test_output_json(
+        data,
+        gate_label="BVT",
+        allow_all_skipped_note_prefix="bvt:",
+        strict=True,
+    )
 
 
 def main() -> int:
@@ -71,26 +122,9 @@ def main() -> int:
     failures: list[str] = []
 
     if check_bvt:
-        raw = by_gate.get("bvt", "")
-        if not raw:
-            failures.append("bvt: TEST_OUTPUT missing")
-        else:
-            try:
-                data = json.loads(raw)
-            except json.JSONDecodeError as exc:
-                failures.append(f"bvt: TEST_OUTPUT unreadable ({exc})")
-            else:
-                if not isinstance(data, dict):
-                    failures.append("bvt: TEST_OUTPUT is not a JSON object")
-                else:
-                    ec, msg = check_test_output_json(
-                        data,
-                        gate_label="BVT",
-                        allow_all_skipped_note_prefix="bvt:",
-                        strict=True,
-                    )
-                    if ec != 0:
-                        failures.append(msg)
+        ec, msg = _check_bvt_preflight_gate(by_gate.get("bvt", ""))
+        if ec != 0:
+            failures.append(msg)
 
     if check_component:
         ec, msg = _check_component_aggregate_gate(by_gate.get(COMPONENT_AGGREGATE_GATE_KEY, ""))

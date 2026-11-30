@@ -7,8 +7,8 @@ spec:
     Runs after all component test tasks. Merges per-component JUnit and TEST_OUTPUT
     from tests-shared into one component aggregate summary (smoke and tier1 phases),
     merges bvt and component lines for the UI, checks that test prepare left the shared
-    workspace ready, then enforces bvt (strict) and component (99%/80% pass-rate tiers
-    on executed tests) gates. Per-component minPassRateForSuccess in each test-* task
+    workspace ready, then enforces the bvt and component (99%/80% pass-rate tiers on
+    executed tests) gates. Per-component minPassRateForSuccess in each test-* task
     still controls component-test.exit for finalize; OCI upload is in publish-results.
   params:
     - name: COMPONENTS_CSV
@@ -137,11 +137,11 @@ spec:
       onError: continue
       image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
       env:
-        - {name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path)}
-        - {name: TEST_OUTPUT_PATH, value: $(results.TEST_OUTPUT.path)}
-        - {name: TESTS_SUMMARY_PATH, value: $(results.TESTS_SUMMARY.path)}
-        - {name: BVT_GATE_PATH, value: $(results.BVT_GATE.path)}
-        - {name: SMOKE_GATE_PATH, value: $(results.SMOKE_GATE.path)}
+        - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
+        - { name: TEST_OUTPUT_PATH, value: $(results.TEST_OUTPUT.path) }
+        - { name: TESTS_SUMMARY_PATH, value: $(results.TESTS_SUMMARY.path) }
+        - { name: BVT_GATE_PATH, value: $(results.BVT_GATE.path) }
+        - { name: SMOKE_GATE_PATH, value: $(results.SMOKE_GATE.path) }
         - name: SMOKE_TEST_OUTPUT_PATH
           value: $(workspaces.tests-shared.path)/tests-payload/.rhoai-e2e-smoke-test-output.json
         - name: BVT_TEST_OUTPUT_PATH
@@ -152,7 +152,10 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: metadata.labels['tekton.dev/pipelineTask']
-        - {name: SCRIPTS_REPO_ROOT, value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e}
+        - {
+            name: SCRIPTS_REPO_ROOT,
+            value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e,
+          }
       script: |
         #!/usr/bin/env bash
         set -euo pipefail
@@ -160,7 +163,7 @@ spec:
         exec bash "${SCRIPTS_REPO_ROOT}/tekton/scripts/run_write_task_message.sh"
 
     - name: check-pipeline-test-gate
-      displayName: Enforce bvt and smoke gates
+      displayName: Enforce gates and component exits
       when:
         - input: "$(params.STRUCTURAL_TESTS_ONLY)"
           operator: notin

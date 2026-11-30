@@ -452,7 +452,7 @@ class EmitComponentTestOutputTest(unittest.TestCase):
             ec, _msg = check_test_output_json(payload, gate_label="BVT", strict=True)
             self.assertEqual(ec, 1)
 
-    def test_bvt_operator_precheck_failure_fails_gate(self) -> None:
+    def test_bvt_operator_precheck_failure_stays_warning(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "cluster-health.xml").write_text(
@@ -475,8 +475,9 @@ class EmitComponentTestOutputTest(unittest.TestCase):
             self.assertEqual(payload["result"], "WARNING")
             self.assertEqual(payload["successes"], 1)
             self.assertEqual(payload["failures"], 1)
+            # Some tests failed but one passed: yellow at task level, never a gate failure.
             ec, _msg = check_test_output_json(payload, gate_label="BVT", strict=True)
-            self.assertEqual(ec, 1)
+            self.assertEqual(ec, 0)
 
     def test_component_aggregate_excludes_bvt_and_allows_tier_skips(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -527,7 +528,7 @@ class EmitComponentTestOutputTest(unittest.TestCase):
             for i in range(80)
         ]
         payload: dict[str, object] = {
-            "result": "FAILURE",
+            "result": "WARNING",
             "timestamp": "2026-06-21T00:00:00Z",
             "failures": 160,
             "warnings": 0,
@@ -573,7 +574,8 @@ class EmitComponentTestOutputTest(unittest.TestCase):
                     note_prefix="Component",
                     recursive=True,
                 )
-            self.assertEqual(payload_finalize["result"], "SUCCESS")
+            # 99.5% pass rate is still WARNING: failed tests never promote to SUCCESS.
+            self.assertEqual(payload_finalize["result"], "WARNING")
 
 if __name__ == "__main__":
     raise SystemExit(unittest.main())

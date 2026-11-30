@@ -26,6 +26,13 @@ spec:
     - name: QUAY_PULL_SECRET_NAME
       type: string
       default: ""
+    - name: SECRET_SOURCE
+      type: string
+      default: vault
+      description: >-
+        Credential backend for quay.io/rhoai pulls (vault or tenant). Vault is the
+        default; tenant is only used when explicitly selected or when
+        QUAY_PULL_ALLOW_TENANT_FALLBACK is set on the step.
     - name: ROSA_HCP_KYVERNO_SECRET
       type: string
       default: rhoai-e2e-rosa-hcp-kyverno
@@ -137,6 +144,8 @@ spec:
           value: $(params.PRODUCT)
         - name: QUAY_PULL_SECRET_NAME
           value: $(params.QUAY_PULL_SECRET_NAME)
+        - name: SECRET_SOURCE
+          value: $(params.SECRET_SOURCE)
         - name: QUAY_PULL_SECRET_PATH
           value: /var/secret/quay/.dockerconfigjson
         - name: ROSA_HCP_KYVERNO_POLICY_DIR

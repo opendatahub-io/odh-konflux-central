@@ -1,15 +1,19 @@
-"""Pass-rate tiers for test-finalize Konflux TEST_OUTPUT coloring (component aggregate)."""
+"""TEST_OUTPUT severity for test-finalize / component aggregate.
+
+Single severity model (no pass-rate tiers):
+
+- SUCCESS (green): at least one test passed and nothing failed.
+- WARNING (yellow, tasks only): at least one test passed but some failed.
+- FAILURE (red): fatal only - no results, or zero tests passed.
+"""
 
 from __future__ import annotations
-
-SUCCESS_MIN_PASS_RATE = 0.99
-UNSTABLE_MIN_PASS_RATE = 0.80
 
 
 def gate_pass_rate(*, passed: int, failed: int, skipped: int = 0) -> float | None:
     """Share of executed tests passed: passed / (passed + failed).
 
-    Skips are excluded — they were not run, so they do not affect stability rate.
+    Information only (logging / notes); it no longer decides the result.
     """
     _ = skipped
     executed = passed + failed
@@ -18,21 +22,22 @@ def gate_pass_rate(*, passed: int, failed: int, skipped: int = 0) -> float | Non
     return passed / executed
 
 
-def classify_result_by_pass_rate(*, passed: int, failed: int, skipped: int = 0) -> str:
-    """Map aggregate counts to Konflux TEST_OUTPUT result for test-finalize.
+def classify_by_counts(*, passed: int, failed: int, skipped: int = 0) -> str:
+    """Map counts to Konflux TEST_OUTPUT result.
 
-    Rate uses executed tests only (passed + failed). Skips do not change the rate.
-
-    - >= 99% of executed passed: SUCCESS (green)
-    - >= 80% of executed passed: WARNING (yellow / unstable)
-    - < 80% or nothing executed: FAILURE (red)
+    Failed tests alone never make a task red: red is reserved for fatal outcomes
+    (no test results at all, or zero passing tests).
     """
-    rate = gate_pass_rate(passed=passed, failed=failed, skipped=skipped)
-    if rate is None or rate < UNSTABLE_MIN_PASS_RATE:
+    _ = skipped
+    if passed <= 0:
         return "FAILURE"
-    if rate >= SUCCESS_MIN_PASS_RATE:
-        return "SUCCESS"
-    return "WARNING"
+    if failed > 0:
+        return "WARNING"
+    return "SUCCESS"
+
+
+# Backwards-compatible name used by report/finalize call sites.
+classify_result_by_pass_rate = classify_by_counts
 
 
 def _gate_test_counts(data: dict[str, object]) -> tuple[int, int, int]:
@@ -43,12 +48,8 @@ def _gate_test_counts(data: dict[str, object]) -> tuple[int, int, int]:
 
 
 def gate_test_output_with_pass_rate_result(data: dict[str, object]) -> dict[str, object]:
-    """Return a copy of gate TEST_OUTPUT with ``result`` from pass-rate tiers."""
+    """Return a copy of gate TEST_OUTPUT with ``result`` from the severity model."""
     passed, failed, skipped = _gate_test_counts(data)
     out = dict(data)
-    out["result"] = classify_result_by_pass_rate(
-        passed=passed,
-        failed=failed,
-        skipped=skipped,
-    )
+    out["result"] = classify_by_counts(passed=passed, failed=failed, skipped=skipped)
     return out

@@ -6,11 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from suite.component_task_exit import (
-    component_exit_file_path,
-    resolve_component_exit_codes,
-    resolve_junit_aggregate_exit,
-)
+from suite.component_task_exit import (component_exit_file_path,
+                                       resolve_component_exit_codes,
+                                       resolve_junit_aggregate_exit)
+
 
 class ComponentTaskExitTest(unittest.TestCase):
     def test_component_exit_file_path_rejects_path_separators(self) -> None:
@@ -153,7 +152,8 @@ class ComponentTaskExitTest(unittest.TestCase):
             self.assertEqual(strict, 1)
             self.assertEqual(tekton, 1)
 
-    def test_zero_pass_fails_tekton_step(self) -> None:
+    def test_zero_pass_keeps_tekton_exit_zero_for_visible_counts(self) -> None:
+        """0 passed with real JUnit counts: TaskRun succeeds so Konflux renders TEST_OUTPUT."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "workbenches-smoke.xml").write_text(
@@ -170,7 +170,7 @@ class ComponentTaskExitTest(unittest.TestCase):
                 artifacts_dir=root,
             )
             self.assertEqual(strict, 1)
-            self.assertEqual(tekton, 1)
+            self.assertEqual(tekton, 0)
 
     def test_unreadable_junit_file_fails_tekton_step(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

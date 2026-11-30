@@ -50,8 +50,9 @@ def check_test_output_json(
     - WARNING → pass when at least one test passed (yellow; partial or incomplete gate)
     - FAILURE → fail when zero tests passed (red)
 
-    When *strict* is true (BVT), any failure count blocks the gate even when some tests
-    passed (no WARNING partial pass). Component smoke uses the default non-strict gate.
+    Failed tests alone never fail the step: red is reserved for fatal outcomes
+    (no results, unreadable counts, or zero passing tests). ``strict`` is accepted
+    for backwards compatibility and is a no-op.
     """
     result = str(data.get("result", "")).strip().upper()
     note = str(data.get("note", "")).strip()
@@ -74,9 +75,7 @@ def check_test_output_json(
         and note.lower().startswith(prefix)
     ):
         return 0, note or f"{gate_label} skipped (nothing runnable)"
-    if strict and failures > 0:
-        summary = note or f"{failures} failed, {successes} passed"
-        return 1, f"{gate_label} gate failed (strict): {summary}"
+    _ = strict  # partial failures stay yellow; never a hard fail by themselves
     if result == "SUCCESS":
         return 0, note or f"{gate_label} passed"
     if result == "WARNING" and successes > 0:
@@ -135,7 +134,7 @@ def main() -> int:
     Env:
         TEST_OUTPUT_PATH -- Tekton result file (required)
         GATE_LABEL -- e.g. BVT, Smoke (required)
-        GATE_STRICT -- when true, any failure blocks (BVT; default false)
+        GATE_STRICT -- accepted for compatibility; no-op (failed tests stay yellow)
         ALLOW_ALL_SKIPPED_NOTE_PREFIX -- e.g. bvt: for placeholder-only runs
     """
     import os

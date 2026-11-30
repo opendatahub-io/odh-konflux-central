@@ -364,9 +364,10 @@ def test_test_finalize_declares_gate_summary_results() -> None:
     env_names = {e["name"] for e in summary["env"] if isinstance(e, dict)}
     assert {"BVT_GATE_PATH", "SMOKE_GATE_PATH", "TESTS_SUMMARY_PATH", "TEST_GATES"} <= env_names
     step_names = [s.get("name") for s in doc["spec"]["steps"] if isinstance(s, dict)]
-    gate_idx = step_names.index("check-pipeline-test-gate")
-    summary_idx = step_names.index("write-konflux-task-summary")
-    assert summary_idx < gate_idx, "write-konflux-task-summary must run before gate check so Results survive gate failure"
+    assert "check-pipeline-test-gate" in step_names
+    gate_step = next(s for s in doc["spec"]["steps"] if s["name"] == "check-pipeline-test-gate")
+    env_names = {e["name"] for e in gate_step["env"] if isinstance(e, dict)}
+    assert {"PIPELINE_RUN_NAME", "TEST_GATES", "SMOKE_TEST_OUTPUT_PATH", "BVT_TEST_OUTPUT_PATH"} <= env_names
 
 def test_finalize_test_finalize_writes_gate_summary_results(
     monkeypatch: pytest.MonkeyPatch,
