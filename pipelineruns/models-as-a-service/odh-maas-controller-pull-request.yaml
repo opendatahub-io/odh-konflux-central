@@ -29,12 +29,6 @@ spec:
     value: maas-controller/Dockerfile
   - name: path-context
     value: .
-  - name: build-platforms
-    value:
-    - linux/x86_64
-    - linux/arm64
-    - linux/ppc64le
-    - linux/s390x
   - name: additional-tags
     value:
     - 'odh-pr-{{revision}}'
@@ -52,7 +46,7 @@ spec:
     - name: pathInRepo
       value: pipeline/multi-arch-container-build.yaml
   taskRunTemplate:
-    serviceAccountName: build-pipeline-maas-controller-poc
+    serviceAccountName: build-pipeline-odh-maas-controller-ci
   workspaces:
   - name: git-auth
     secret:

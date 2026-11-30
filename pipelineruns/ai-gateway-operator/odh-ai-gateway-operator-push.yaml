@@ -29,6 +29,12 @@ spec:
     value: Dockerfile
   - name: path-context
     value: ./
+  - name: build-args
+    value:
+    - GIT_COMMIT={{revision}}
+    - GIT_BRANCH={{target_branch}}
+    - GIT_REPO={{source_url}}
+    - VERSION={{revision}}
   pipelineRef:
     resolver: git
     params:

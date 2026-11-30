@@ -20,6 +20,18 @@ Also mirrored here:
 
 `pipelineruns/ai-gateway-controller/ai-gateway-controller-group-test.yaml`
 
+- It runs only on the `/group-test` comment (`on-cel-expression: event == "group-test"`, `on-comment: "^/group-test$"`), on PRs to `main` and `stable`.
+- The PR build sets `enable-group-testing: "true"`, so the bot posts `/group-test` once it succeeds. The group test then picks up the PR's own image. Comment `/group-test` by hand to re-run it.
+- PRs that only touch docs, `*.md`, `.github/` and similar files skip the build, so they skip the group test too.
+
+## Image tags
+
+| Build | Tag |
+| --- | --- |
+| PR to `main` or `stable` | `odh-pr`, `odh-pr-<commit>`, `odh-pr-<PR number>` |
+| Push to `main` | `latest` |
+| Push to `stable` | `odh-stable` |
+
 ## Konflux component
 
 `ai-gateway-controller-group` under `group-testing` application — see
