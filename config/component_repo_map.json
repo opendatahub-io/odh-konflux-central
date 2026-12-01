@@ -99,6 +99,7 @@
     "odh-notebook-controller-ci": "opendatahub/odh-notebook-controller"
   },
   "kuberay": {
+    "odh-collector-ci": "opendatahub/odh-collector",
     "odh-history-server-ci": "opendatahub/odh-history-server",
     "odh-kuberay-operator-controller-ci": "opendatahub/kuberay-operator"
   },
