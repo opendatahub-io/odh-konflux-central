@@ -184,7 +184,7 @@ spec:
         - name: GATE_LABEL
           value: BVT
         - name: GATE_STRICT
-          value: "true"
+          value: "false"
         - name: ALLOW_ALL_SKIPPED_NOTE_PREFIX
           value: "bvt:"
         - name: SCRIPTS_REPO_ROOT

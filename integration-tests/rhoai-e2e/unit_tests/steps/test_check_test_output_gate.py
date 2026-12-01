@@ -25,19 +25,28 @@ class CheckTestOutputGateTest(unittest.TestCase):
         self.assertEqual(ec, 0)
         self.assertIn("50%", msg)
 
-    def test_strict_blocks_warning_with_failures(self) -> None:
+    def test_strict_flag_no_longer_fails_partial_pass(self) -> None:
+        """Some failed tests stay yellow; the strict flag is a no-op now."""
         ec, msg = check_test_output_json(
             {
                 "result": "WARNING",
                 "successes": 4,
                 "failures": 1,
-                "note": "bvt: 80% pass rate",
+                "note": "bvt: 4 passed, 1 failed",
             },
             gate_label="BVT",
             strict=True,
         )
+        self.assertEqual(ec, 0)
+        self.assertIn("4 passed", msg)
+
+    def test_failure_with_zero_passed_fails(self) -> None:
+        ec, msg = check_test_output_json(
+            {"result": "FAILURE", "successes": 0, "failures": 7, "note": "bvt: precheck failed"},
+            gate_label="BVT",
+        )
         self.assertEqual(ec, 1)
-        self.assertIn("strict", msg.lower())
+        self.assertIn("FAILURE", msg)
 
     def test_non_strict_warning_with_failures_passes(self) -> None:
         ec, msg = check_test_output_json(

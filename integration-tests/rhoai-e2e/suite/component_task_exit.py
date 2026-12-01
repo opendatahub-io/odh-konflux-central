@@ -88,10 +88,27 @@ def resolve_strict_exit_with_min_pass_rate(
 
 
 def _tekton_step_exit(*, strict: int, passed: int) -> int:
-    """Exit 0 only when at least one test passed (SUCCESS or WARNING in Konflux UI)."""
+    """BVT aggregate: exit 0 only when at least one test passed."""
     if passed > 0:
         return 0
     return strict if strict != 0 else 1
+
+
+def _component_tekton_step_exit(*, passed: int, failed: int) -> int:
+    """Component TaskRun exits 0 when JUnit counts exist, so Konflux renders TEST_OUTPUT.
+
+    Konflux UI derives status from TEST_OUTPUT only when the TaskRun condition is
+    Succeeded: FAILURE -> 'Test Failures', WARNING -> 'Test Warnings'. That status is not
+    the literal 'Failed', so the Results table renders with real counts instead of
+    "No results available due to failure". Pipeline redness is kept by the strict exit
+    (component-test.exit) that check-pipeline-test-gate reads.
+    """
+    print(
+        f"Component TaskRun exit 0 ({passed} passed, {failed} failed in JUnit); "
+        "strict exit kept in component-test.exit for check-pipeline-test-gate",
+        flush=True,
+    )
+    return 0
 
 
 def _no_artifact_exit(raw_ec: int) -> tuple[int, int]:
@@ -153,10 +170,12 @@ def resolve_component_exit_codes(
 ) -> tuple[int, int]:
     """Return ``(strict_exit, tekton_step_exit)`` for one component smoke task.
 
-    Tekton run step exits 0 only when at least one test passed. Skip-only suites (version
-    gate / prereq synthetic JUnit with 0 passed) fail the finalize step (red TaskRun) while
-    summarize still publishes JUnit stats; pipeline ``onError: continue`` runs other components.
-    ``strict_exit`` is stored in ``component-test.exit`` for test-finalize.
+    Tekton step exits 0 whenever JUnit counts exist, even with 0 passed, so Konflux
+    renders TEST_OUTPUT with counts and a 'Test Failures' badge instead of hiding the
+    Results table behind a Failed TaskRun. No-JUnit and unreadable-JUnit runs still fail
+    the step; skip-only suites (version gate / prereq synthetic JUnit) fail as hollow
+    green. ``strict_exit`` is stored in ``component-test.exit`` and enforced by
+    check-pipeline-test-gate, keeping the pipeline red.
     """
     prefix = comp.get("artifact_prefix", "").strip()
     if not prefix:
@@ -183,4 +202,4 @@ def resolve_component_exit_codes(
         _nonzero_exit(raw_ec),
         artifacts_dir,
     )
-    return strict, _tekton_step_exit(strict=strict, passed=passed)
+    return strict, _component_tekton_step_exit(passed=passed, failed=failed)

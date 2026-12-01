@@ -9,8 +9,8 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-
 from runners import run_component_pytest
+
 
 def test_ephc_maas_waits_operator_webhook() -> None:
     with mock.patch.dict(os.environ, {"CLUSTER_SOURCE": "EPHC"}, clear=False):
@@ -39,6 +39,7 @@ def test_ephc_pytest_extra_args_skip_image_validation() -> None:
         )
         merged = run_component_pytest._apply_cluster_source_pytest_extra_args(workbenches_extra)
         import shlex
+
         from runners.run_bvt_pytest import _build_pytest_args
 
         args = _build_pytest_args("smoke", merged, "tests/workbenches/", "/tmp/junit.xml")
@@ -182,6 +183,19 @@ def test_accumulate_exit_file_keeps_worst(tmp_path: Path, monkeypatch: pytest.Mo
     run_component_pytest._accumulate_exit_file(2)
     assert (artifacts / "component-test.exit").read_text() == "2"
 
+
+def test_accumulate_exit_file_writes_per_component_marker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A component-scoped accumulate must not touch the shared marker."""
+    monkeypatch.setenv("TEST_ARTIFACTS_DIR", str(tmp_path))
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    monkeypatch.setenv("ARTIFACTS_DIR", str(artifacts))
+    run_component_pytest._accumulate_exit_file(1, cid="ogx")
+    assert not (artifacts / "component-test.exit").exists()
+    assert (artifacts / "ogx.component-test.exit").read_text() == "1"
+
 def test_main_skips_component_not_in_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TEST_ARTIFACTS_DIR", str(tmp_path))
     artifacts = tmp_path / "artifacts"
@@ -247,6 +261,54 @@ def test_main_runs_single_component_without_workbenches_in_plan(
     prep_oc.assert_called_once()
 
     run_mock.assert_called_once()
+
+
+def test_main_unfiltered_writes_shared_strict_marker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Zero-passed component: Tekton stays 0 for visible counts, marker keeps strict failure."""
+    monkeypatch.setenv("TEST_ARTIFACTS_DIR", str(tmp_path))
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    plan = {
+        "component_test_phases": ["smoke"],
+        "components": [
+            {
+                "id": "kuberay",
+                "pytest_marker": "smoke",
+                "pytest_extra_args": "",
+                "tests_subdir": "tests/kuberay/",
+                "artifact_prefix": "kuberay-smoke",
+            }
+        ],
+    }
+    plan_path = artifacts / "plan.json"
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    monkeypatch.setenv("ARTIFACTS_DIR", str(artifacts))
+    monkeypatch.setenv("COMPONENT_TEST_PLAN_JSON", str(plan_path))
+    monkeypatch.delenv("COMPONENT_TEST_COMPONENT_ID", raising=False)
+    monkeypatch.delenv("COMPONENT_SMOKE_COMPONENT_ID", raising=False)
+    monkeypatch.setenv("PRODUCT", "rhoai")
+    monkeypatch.delenv("TEST_OUTPUT_PATH", raising=False)
+
+    with (
+        mock.patch("runners.run_component_pytest.prepare_kubeconfig_auth_for_tests"),
+        mock.patch("runners.run_component_pytest.cluster_smoke_infra_blocked_reason", return_value=""),
+        mock.patch("runners.run_component_pytest.load_shift_left_env_from_mount"),
+        mock.patch("runners.run_component_pytest.apply_cluster_router_ca_from_kubeconfig"),
+        mock.patch("runners.orchestrator.stage_git_for_prereqs"),
+        mock.patch("runners.run_component_pytest.prepare_component_for_smoke"),
+        mock.patch("runners.run_component_pytest.run_single_pytest", return_value=1),
+        mock.patch(
+            "runners.run_component_pytest.resolve_component_exit_codes",
+            return_value=(1, 0),
+        ),
+        mock.patch("runners.run_component_pytest._ensure_failure_junit"),
+    ):
+        assert run_component_pytest.main() == 0
+
+    assert (artifacts / "kuberay.component-test.exit").read_text() == "1"
+    assert (artifacts / "component-test.exit").read_text() == "1"
 
 
 def test_pooled_external_smoke_prep_runs_when_cluster_prep_done(
@@ -358,16 +420,35 @@ def test_ogx_forces_rh_dev_distribution_after_shift_left(monkeypatch: pytest.Mon
     )
     assert "distribution_name:rh-dev" in extra
     assert "-p ogx_ea_distribution_plugin" in extra
+    assert "-p ogx_models_embedding_only_plugin" in extra
     assert os.environ["distribution_name"] == "rh-dev"
 
 
-def test_ogx_keeps_vector_stores_in_k_filter(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Smoke+not pgvector already narrows to vector_stores; extra skip empties the suite."""
+def test_ogx_adds_no_k_skip_for_jenkins_parity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """OGX keeps the Jenkins selection: no pgvector/file_search/verify_images skips."""
     monkeypatch.setenv("CLUSTER_SOURCE", "EPHC")
     monkeypatch.setenv("distribution_name", "rh-dev")
-    extra = run_component_pytest._apply_ogx_pytest_extra_args("-k 'not pgvector'")
-    assert "vector_stores" not in extra
-    assert "not pgvector" in extra
+    extra = run_component_pytest._apply_ogx_pytest_extra_args("--tc distribution_name:rh-dev")
+    assert "-k" not in extra
+    assert "not pgvector" not in extra
+    assert "file_search" not in extra
+
+
+def test_ogx_skips_image_validation_only_for_other_components(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """EPHC mirror skip applies everywhere except ogx, which must publish real failures."""
+    monkeypatch.setenv("CLUSTER_SOURCE", "EPHC")
+    ogx_extra = run_component_pytest._apply_cluster_source_pytest_extra_args(
+        "--tc use_unprivileged_client:False",
+        component_id="ogx",
+    )
+    assert "verify_images" not in ogx_extra
+    other_extra = run_component_pytest._apply_cluster_source_pytest_extra_args(
+        "--tc use_unprivileged_client:False",
+        component_id="workbenches",
+    )
+    assert "verify_images" in other_extra
 
 
 def test_ensure_rhoai_e2e_on_pythonpath(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -384,7 +465,12 @@ def test_materialize_ogx_ea_conftest(tmp_path: Path) -> None:
     assert conf.is_file()
     text = conf.read_text(encoding="utf-8")
     assert "ogx_ea_distribution_plugin" in text
+    assert "ogx_models_embedding_only_plugin" in text
     assert "pytest_configure" in text
     assert (work / "ogx_ea_distribution_plugin.py").is_file()
+    assert (work / "ogx_models_embedding_only_plugin.py").is_file()
     assert (work / "sitecustomize.py").is_file()
     assert "apply_ogx_ea_distribution_patch" in (work / "sitecustomize.py").read_text(encoding="utf-8")
+    assert "apply_ogx_models_embedding_only_patch" in (work / "sitecustomize.py").read_text(
+        encoding="utf-8"
+    )

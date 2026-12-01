@@ -18,18 +18,17 @@ import sys
 from pathlib import Path
 
 import yaml
-
-from suite.component_catalog import default_components_smoke_config_path, load_components_smoke_catalog
+from suite.component_catalog import (default_components_smoke_config_path,
+                                     load_components_smoke_catalog)
 from suite.component_smoke_flag_refresh import run_smoke_when_expression
-from suite.component_test_timeout import pipeline_task_timeout_from_smoke, resolve_component_test_timeout_raw
-from suite.component_task_description import (
-    build_component_task_description,
-    component_tekton_task_base,
-    format_pipeline_task_description,
-    generated_task_metadata_name,
-    generated_task_path_in_repo,
-    pipeline_task_name,
-)
+from suite.component_task_description import (build_component_task_description,
+                                              component_tekton_task_base,
+                                              format_pipeline_task_description,
+                                              generated_task_metadata_name,
+                                              generated_task_path_in_repo,
+                                              pipeline_task_name)
+from suite.component_test_timeout import (pipeline_task_timeout_from_smoke,
+                                          resolve_component_test_timeout_raw)
 
 _RHOAI_E2E = Path(__file__).resolve().parent.parent
 _TASKS = _RHOAI_E2E / "tekton" / "tasks"
@@ -45,6 +44,10 @@ _RUN_COMPONENT_TESTS_WHEN = (
 _RUN_SMOKE_PARAM_RE = re.compile(
     r"\n        - name: RUN_SMOKE\n          value: [^\n]+\n",
 )
+_ODT_IMAGE_PARAM_RE = re.compile(
+    r"(\n        - name: OPENDATAHUB_TESTS_IMAGE\n          value: ).+",
+)
+_ODT_IMAGE_FROM_PREPARE = "$(tasks.opendatahub-tests-prepare.results.OPENDATAHUB_TESTS_IMAGE)"
 _BROKEN_PARAM_MERGE_RE = re.compile(
     r"(          value: [^\n]+?)        - name: ",
 )
@@ -108,6 +111,24 @@ def _sync_pipeline_task_run_smoke(pipeline_text: str, task_name: str, comp_id: s
         if _RUN_COMPONENT_TESTS_WHEN not in new_block:
             raise RuntimeError(f"missing RUN_COMPONENT_TESTS when for pipeline task {task_name!r}")
         new_block = new_block.replace(_RUN_COMPONENT_TESTS_WHEN, _RUN_COMPONENT_TESTS_WHEN + run_smoke_when, 1)
+    return pipeline_text[:start] + new_block + pipeline_text[end:]
+
+
+def _sync_pipeline_task_odt_image(pipeline_text: str, task_name: str, pinned: str | None) -> str:
+    """Point a component task's OPENDATAHUB_TESTS_IMAGE at the catalog pin, else prepare result."""
+    start, end = _pipeline_task_block_bounds(pipeline_text, task_name)
+    block = pipeline_text[start:end]
+    if not _ODT_IMAGE_PARAM_RE.search(block):
+        if pinned:
+            raise RuntimeError(
+                f"pipeline task {task_name!r} has no OPENDATAHUB_TESTS_IMAGE param "
+                f"but the catalog pins {pinned}"
+            )
+        return pipeline_text
+    value = pinned or _ODT_IMAGE_FROM_PREPARE
+    new_block, count = _ODT_IMAGE_PARAM_RE.subn(rf"\g<1>{value}", block, count=1)
+    if count != 1:
+        raise RuntimeError(f"failed to update OPENDATAHUB_TESTS_IMAGE for pipeline task {task_name!r}")
     return pipeline_text[:start] + new_block + pipeline_text[end:]
 
 
@@ -212,6 +233,9 @@ def generate(*, rhoai_e2e_root: Path | None = None, write_pipeline: bool = True)
                 pipeline_text,
                 task_name,
                 pipeline_task_timeout_from_smoke(timeout_raw) if timeout_raw else "45m0s",
+            )
+            pipeline_text = _sync_pipeline_task_odt_image(
+                pipeline_text, task_name, comp.opendatahub_tests_image
             )
             pipeline_text = _sync_pipeline_task_run_smoke(pipeline_text, task_name, comp_id)
         pipeline_path.write_text(pipeline_text, encoding="utf-8")

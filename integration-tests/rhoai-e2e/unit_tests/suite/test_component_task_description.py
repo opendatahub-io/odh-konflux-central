@@ -7,23 +7,18 @@ import unittest
 from pathlib import Path
 
 import yaml
-
+from suite.component_catalog import (default_components_smoke_config_path,
+                                     load_components_smoke_catalog)
+from suite.component_task_description import (
+  build_component_task_description, component_tekton_task_base,
+  extract_pipeline_task_description_from_block,
+  format_pipeline_task_description, generated_task_path_in_repo,
+  pipeline_task_name)
+from suite.generate_component_tekton_tasks import (
+  _ODT_IMAGE_FROM_PREPARE, _replace_task_description,
+  _replace_task_path_in_repo, _sync_pipeline_task_odt_image, generate)
 from unit_tests._paths import RHOAI_E2E_ROOT
 
-from suite.component_catalog import default_components_smoke_config_path, load_components_smoke_catalog
-from suite.component_task_description import (
-    build_component_task_description,
-    component_tekton_task_base,
-    extract_pipeline_task_description_from_block,
-    format_pipeline_task_description,
-    generated_task_path_in_repo,
-    pipeline_task_name,
-)
-from suite.generate_component_tekton_tasks import (
-    _replace_task_description,
-    _replace_task_path_in_repo,
-    generate,
-)
 
 class ComponentTaskDescriptionTest(unittest.TestCase):
     @classmethod
@@ -146,6 +141,58 @@ class ComponentTaskDescriptionTest(unittest.TestCase):
                     expected.read_text(encoding="utf-8"),
                     rel,
                 )
+
+    def _task_block(self, pipeline_text: str, task_name: str) -> str:
+        start = pipeline_text.find(f"    - name: {task_name}\n")
+        self.assertGreaterEqual(start, 0, task_name)
+        end = pipeline_text.find("\n    - name:", start + 1)
+        return pipeline_text[start:end if end >= 0 else len(pipeline_text)]
+
+    def test_odt_image_uses_catalog_pin(self) -> None:
+        pinned = self.catalog.components["maas_billing"].opendatahub_tests_image
+        self.assertTrue(pinned)
+        task_name = pipeline_task_name("maas_billing")
+        updated = _sync_pipeline_task_odt_image(self.pipeline_text, task_name, pinned)
+        block = self._task_block(updated, task_name)
+        self.assertIn(f"- name: OPENDATAHUB_TESTS_IMAGE\n          value: {pinned}", block)
+        self.assertEqual(updated, _sync_pipeline_task_odt_image(updated, task_name, pinned))
+
+    def test_odt_image_defaults_to_prepare_result(self) -> None:
+        task_name = pipeline_task_name("ogx")
+        updated = _sync_pipeline_task_odt_image(self.pipeline_text, task_name, None)
+        block = self._task_block(updated, task_name)
+        self.assertIn(f"value: {_ODT_IMAGE_FROM_PREPARE}", block)
+
+    def test_odt_image_llama_stack_pin_is_idempotent(self) -> None:
+        pinned = self.catalog.components["llama_stack"].opendatahub_tests_image
+        self.assertTrue(pinned)
+        task_name = pipeline_task_name("llama_stack")
+        original = self._task_block(self.pipeline_text, task_name)
+        self.assertIn(f"value: {pinned}", original)
+        updated = _sync_pipeline_task_odt_image(self.pipeline_text, task_name, pinned)
+        self.assertEqual(updated, self.pipeline_text)
+
+    def test_odt_image_raises_when_pin_has_no_param(self) -> None:
+        task_name = pipeline_task_name("ai_pipelines")
+        block = self._task_block(self.pipeline_text, task_name)
+        self.assertNotIn("OPENDATAHUB_TESTS_IMAGE", block)
+        with self.assertRaises(RuntimeError):
+            _sync_pipeline_task_odt_image(
+                self.pipeline_text, task_name, "quay.io/opendatahub/opendatahub-tests:3.5"
+            )
+
+    def test_every_catalog_pin_reaches_its_pipeline_task(self) -> None:
+        for comp_id in self.catalog.component_ids:
+            pinned = self.catalog.components[comp_id].opendatahub_tests_image
+            if not pinned:
+                continue
+            block = self._task_block(self.pipeline_text, pipeline_task_name(comp_id))
+            self.assertIn(
+                f"- name: OPENDATAHUB_TESTS_IMAGE\n          value: {pinned}",
+                block,
+                f"{comp_id} pins {pinned} but the pipeline task does not pass it",
+            )
+
 
 if __name__ == "__main__":
     raise SystemExit(unittest.main())

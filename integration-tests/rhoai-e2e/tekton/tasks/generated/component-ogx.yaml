@@ -6,10 +6,10 @@ metadata:
   name: rhoai-e2e-component-ogx
 spec:
   description: |
-    Red Hat OGX Distribution smoke tests. Catalog keeps Jenkins baseline (-k not pgvector). verify_images skips apply on EPHC and EXTERNAL (mirrored) clusters via the pytest runner, not this catalog -k. Do not add runner `-k not vector_stores` (empties smoke under not pgvector).
+    Red Hat OGX Distribution smoke tests. Selection matches the Jenkins catalog (1 failed + 6 errors = 7 tests); no extra -k skips here or in the pytest runner so every failing test is published in TEST_OUTPUT with counts, and the taskrun stays succeeded so Konflux renders the results.
 
     - Test framework: opendatahub-tests (pytest).
-    - Command: pytest tests/ogx -m 'smoke' -svv -o junit_suite_name=ogx --tc use_unprivileged_client:False --tc distribution_name:rh-dev -k 'not pgvector'.
+    - Command: pytest tests/ogx -m 'smoke' -svv -o junit_suite_name=ogx --tc use_unprivileged_client:False --tc distribution_name:rh-dev.
     - Requires tenant credentials supplied by the pipeline.
     - Timeouts: smoke 15m, tier1 45m.
     - Version gate: minRhoai 3.5.

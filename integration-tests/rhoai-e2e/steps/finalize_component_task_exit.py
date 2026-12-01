@@ -15,13 +15,12 @@ from _bootstrap import ensure_rhoai_e2e_path
 
 ensure_rhoai_e2e_path()
 
-from suite.component_task_exit import (
-    component_exit_file_path,
-    component_from_plan,
-    resolve_component_exit_codes,
-)
-from suite.dsc_baseline import finalize_component_dsc_hygiene
 from steps.tekton_util import require_env
+from suite.component_junit import junit_counts
+from suite.component_task_exit import (component_exit_file_path,
+                                       component_from_plan,
+                                       resolve_component_exit_codes)
+from suite.dsc_baseline import finalize_component_dsc_hygiene
 
 
 def _component_test_output_published() -> bool:
@@ -42,26 +41,30 @@ def _component_test_output_published() -> bool:
     return isinstance(obj, dict) and str(obj.get("result", "")).strip()
 
 
-def _tekton_exit_from_test_output() -> int | None:
-    """When summarize published FAILURE with zero passes, fail Tekton regardless of stale exit file."""
+def _test_output_reports_failure() -> bool:
+    """True when TEST_OUTPUT has result FAILURE with at least one failure."""
     raw = os.environ.get("TEST_OUTPUT_PATH", "").strip()
     if not raw or "$(" in raw:
-        return None
+        return False
     path = Path(raw)
     if not path.is_file():
-        return None
+        return False
     try:
         obj = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
-        return None
+        return False
     if not isinstance(obj, dict):
-        return None
+        return False
     result = str(obj.get("result", "")).strip().upper()
-    successes = int(obj.get("successes", 0) or 0)
     failures = int(obj.get("failures", 0) or 0)
-    if result == "FAILURE" and successes == 0 and failures > 0:
-        return 1
-    return None
+    return result == "FAILURE" and failures > 0
+
+
+def _component_junit_counts(comp: dict[str, str], artifacts_dir: Path) -> dict[str, int] | None:
+    prefix = comp.get("artifact_prefix", "").strip()
+    if not prefix:
+        return None
+    return junit_counts(artifacts_dir / f"{prefix}.xml")
 
 
 def main() -> int:
@@ -86,10 +89,20 @@ def main() -> int:
         raw_ec=raw_ec,
         artifacts_dir=artifacts_dir,
     )
-    forced = _tekton_exit_from_test_output()
-    if forced is not None:
-        tekton_ec = max(tekton_ec, forced)
-        strict_ec = max(strict_ec, forced)
+    # Keep the step red only when TEST_OUTPUT reports failures but no JUnit exists, i.e.
+    # nothing can be rendered as counts; otherwise exit 0 so Konflux shows the results.
+    if (
+        tekton_ec == 0
+        and _test_output_reports_failure()
+        and _component_junit_counts(comp, artifacts_dir) is None
+    ):
+        print(
+            f"Component {component_id}: TEST_OUTPUT reports failures with no JUnit artifact; "
+            "failing Tekton step (no results to render)",
+            flush=True,
+        )
+        tekton_ec = 1
+        strict_ec = max(strict_ec, 1)
     drifts = finalize_component_dsc_hygiene(component_id, artifacts_dir)
     if drifts:
         print(
@@ -114,13 +127,16 @@ def main() -> int:
                 flush=True,
             )
     exit_path.write_text(str(strict_ec), encoding="ascii")
-    # Do not force Tekton exit 0 just because TEST_OUTPUT exists — 0 successes must
-    # fail the TaskRun so Konflux DAG is red; partial pass (successes>0) stays exit 0
-    # (yellow WARNING via TEST_OUTPUT) while publish still ran in summarize.
-    if _component_test_output_published() and tekton_ec != 0:
+    # Do not force a non-zero Tekton exit just because TEST_OUTPUT reports FAILURE.
+    # Konflux UI derives the badge from TEST_OUTPUT only while the TaskRun condition is
+    # Succeeded: FAILURE -> 'Test Failures' (red, with counts) rather than the literal
+    # 'Failed' that hides the Results table. Redness for missing results or zero passed
+    # tests comes from check-pipeline-test-gate inside test-finalize; partial failures
+    # stay WARNING (yellow at task level).
+    if _component_test_output_published():
         print(
             f"Component {component_id}: recorded exit {strict_ec} in component-test.exit; "
-            f"Tekton finalize exit {tekton_ec} for red DAG (TEST_OUTPUT already published)",
+            f"Tekton finalize exit {tekton_ec} (TEST_OUTPUT already published)",
             flush=True,
         )
     return tekton_ec

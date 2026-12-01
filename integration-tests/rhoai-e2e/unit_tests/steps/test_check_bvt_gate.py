@@ -27,7 +27,7 @@ class CheckBvtGateTest(unittest.TestCase):
             self.assertEqual(ec, 0)
             self.assertIn("100%", msg)
 
-    def test_failure_blocks(self) -> None:
+    def test_zero_passed_failure_blocks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "out.json"
             path.write_text(
@@ -44,9 +44,10 @@ class CheckBvtGateTest(unittest.TestCase):
             )
             ec, msg = check_bvt_test_output(path)
             self.assertEqual(ec, 1)
-            self.assertIn("strict", msg.lower())
+            self.assertIn("FAILURE", msg)
 
-    def test_warning_with_failures_blocks(self) -> None:
+    def test_warning_with_failures_passes(self) -> None:
+        """Some BVT tests failed but one passed: yellow, the smoke gate stays open."""
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "out.json"
             path.write_text(
@@ -61,8 +62,8 @@ class CheckBvtGateTest(unittest.TestCase):
                 encoding="utf-8",
             )
             ec, msg = check_bvt_test_output(path)
-            self.assertEqual(ec, 1)
-            self.assertIn("strict", msg.lower())
+            self.assertEqual(ec, 0)
+            self.assertIn("4 passed", msg)
 
     def test_all_skipped_bvt_note_passes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

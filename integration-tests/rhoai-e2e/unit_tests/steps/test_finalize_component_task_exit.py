@@ -11,6 +11,7 @@ from unittest import mock
 
 from steps import finalize_component_task_exit
 
+
 class FinalizeComponentTaskExitTest(unittest.TestCase):
     def _env(self, artifacts: Path, component_id: str = "workbenches") -> None:
         plan = {
@@ -47,13 +48,14 @@ class FinalizeComponentTaskExitTest(unittest.TestCase):
                 (artifacts / "dashboard_cypress.component-test.exit").read_text(encoding="ascii"), "1"
             )
 
-    def test_published_test_output_zero_success_fails_tekton_for_red_dag(self) -> None:
-        """0 successes must fail finalize so Konflux DAG is red (not yellow Succeeded)."""
+    def test_published_test_output_zero_success_keeps_tekton_exit_zero(self) -> None:
+        """JUnit counts published: finalize exits 0 so Konflux renders the 'Test Failures' results."""
         with tempfile.TemporaryDirectory() as tmp:
             artifacts = Path(tmp)
             (artifacts / "ogx.component-test.exit").write_text("1", encoding="ascii")
             (artifacts / "ogx-smoke.xml").write_text(
-                '<?xml version="1.0"?><testsuites tests="4" failures="4" errors="0" skipped="0"/>',
+                '<?xml version="1.0"?><testsuite name="ogx" tests="4" failures="4" '
+                'errors="0" skipped="0"/>',
                 encoding="utf-8",
             )
             self._env(artifacts, "ogx")
@@ -85,10 +87,44 @@ class FinalizeComponentTaskExitTest(unittest.TestCase):
                 return_value=[],
             ):
                 ec = finalize_component_task_exit.main()
-            self.assertEqual(ec, 1)
+            self.assertEqual(ec, 0)
             self.assertEqual(
                 (artifacts / "ogx.component-test.exit").read_text(encoding="ascii"), "1"
             )
+
+    def test_failure_without_junit_fails_tekton_step(self) -> None:
+        """No JUnit to render: TEST_OUTPUT FAILURE keeps the TaskRun red."""
+        with tempfile.TemporaryDirectory() as tmp:
+            artifacts = Path(tmp)
+            (artifacts / "ogx.component-test.exit").write_text("0", encoding="ascii")
+            self._env(artifacts, "ogx")
+            plan = json.loads(
+                (artifacts / "component-test-plan.json").read_text(encoding="utf-8")
+            )
+            plan["components"][0]["artifact_prefix"] = "ogx-smoke"
+            (artifacts / "component-test-plan.json").write_text(
+                json.dumps(plan), encoding="utf-8"
+            )
+            test_output = artifacts / "TEST_OUTPUT.json"
+            test_output.write_text(
+                json.dumps(
+                    {
+                        "result": "FAILURE",
+                        "failures": 1,
+                        "successes": 0,
+                        "note": "ogx: no JUnit produced",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            os.environ["TEST_OUTPUT_PATH"] = str(test_output)
+            self.addCleanup(lambda: os.environ.pop("TEST_OUTPUT_PATH", None))
+            with mock.patch(
+                "steps.finalize_component_task_exit.finalize_component_dsc_hygiene",
+                return_value=[],
+            ):
+                ec = finalize_component_task_exit.main()
+            self.assertEqual(ec, 1)
 
     def test_published_test_output_partial_pass_keeps_tekton_exit_zero(self) -> None:
         """Some passed + some failed → yellow WARNING; TaskRun stays Succeeded."""
