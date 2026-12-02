@@ -148,6 +148,8 @@ def test_sync_fbc_aux_flags_require_sync_mode(parser) -> None:
         parse_cli_args(parser, ["--product", "rhoai", "--sync-fbc-dry-run"])
     with pytest.raises(AppError, match="require --sync-fbc-e2e-snapshots"):
         parse_cli_args(parser, ["--product", "rhoai", "--sync-fbc-context", "component"])
+    with pytest.raises(AppError, match="require --sync-fbc-e2e-snapshots"):
+        parse_cli_args(parser, ["--product", "rhoai", "--sync-fbc-context", "override"])
 
 
 def test_sync_fbc_context_component_with_sync_mode(parser) -> None:

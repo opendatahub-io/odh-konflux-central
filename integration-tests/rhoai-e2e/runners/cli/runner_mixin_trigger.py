@@ -1471,6 +1471,7 @@ class RunnerTriggerMixin:
                 state=state,
                 min_rhoai=min_rhoai,
                 force=force,
+                snapshot_context=snapshot_context,
             )
             for plan in plans:
                 if plan.get("action") == "fail":
@@ -1540,7 +1541,9 @@ class RunnerTriggerMixin:
                     )
                     continue
                 record_auto_trigger_success(
-                    cluster_id=fbc_e2e_sync_state_cluster_id(self.args.namespace),
+                    cluster_id=fbc_e2e_sync_state_cluster_id(
+                        self.args.namespace, snapshot_context
+                    ),
                     fbc_component=component,
                     fbc_image=image,
                     snapshot_name=snap_name,

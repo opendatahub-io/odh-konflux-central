@@ -39,9 +39,13 @@ def parse_fbc_snapshot_context(raw: str) -> str:
     return text
 
 
-def fbc_e2e_sync_state_cluster_id(namespace: str) -> str:
+def fbc_e2e_sync_state_cluster_id(
+    namespace: str, snapshot_context: str = FBC_SNAPSHOT_CONTEXT_OVERRIDE
+) -> str:
+    """Dedupe partition per namespace and Snapshot context (override vs component)."""
     ns = (namespace or "").strip() or "default"
-    return f"{FBC_E2E_SYNC_CLUSTER_ID}:{ns}"
+    context = parse_fbc_snapshot_context(snapshot_context)
+    return f"{FBC_E2E_SYNC_CLUSTER_ID}:{ns}:{context}"
 
 
 def is_fbc_e2e_override_snapshot(snap_obj: dict[str, Any]) -> bool:
@@ -65,6 +69,7 @@ FBC_E2E_SYNC_SLICES: dict[str, tuple[str, str]] = {
     "420": ("rhoai-fbc-fragment-ocp-420", "rhoai-fbc-fragment-ocp-420"),
     "421": ("rhoai-fbc-fragment-ocp-421", "rhoai-fbc-fragment-ocp-421"),
     "422": ("rhoai-fbc-fragment-ocp-422", "rhoai-fbc-fragment-ocp-422"),
+    "50": ("rhoai-fbc-fragment-ocp-50", "rhoai-fbc-fragment-ocp-50"),
 }
 
 DEFAULT_FBC_SYNC_SLICES = ("420", "421", "422")
@@ -99,7 +104,10 @@ def parse_fbc_sync_slices(raw: str) -> list[str]:
         if key not in out:
             out.append(key)
     if not out:
-        raise ValueError("--sync-fbc-slices must list at least one of 420, 421, 422")
+        raise ValueError(
+            "--sync-fbc-slices must list at least one of "
+            + ", ".join(sorted(FBC_E2E_SYNC_SLICES))
+        )
     return out
 
 
@@ -111,8 +119,10 @@ def plan_fbc_e2e_snapshot_sync(
     state: dict[str, Any],
     min_rhoai: str,
     force: bool,
+    snapshot_context: str = FBC_SNAPSHOT_CONTEXT_OVERRIDE,
 ) -> list[dict[str, Any]]:
     plans: list[dict[str, Any]] = []
+    context = parse_fbc_snapshot_context(snapshot_context)
     for slice_key in slices:
         app, component = FBC_E2E_SYNC_SLICES[slice_key]
         _ts, image, snap_meta = resolver.latest_named_component_image_on_application(
@@ -136,7 +146,7 @@ def plan_fbc_e2e_snapshot_sync(
             )
             continue
         decision = decide_auto_trigger(
-            cluster_id=fbc_e2e_sync_state_cluster_id(namespace),
+            cluster_id=fbc_e2e_sync_state_cluster_id(namespace, context),
             fbc_component=component,
             fbc_image=image,
             min_rhoai=min_rhoai,
@@ -272,7 +282,7 @@ def apply_fbc_e2e_sync_plans(
             continue
         snap_name = create_snapshot(namespace, body)
         record_auto_trigger_success(
-            cluster_id=fbc_e2e_sync_state_cluster_id(namespace),
+            cluster_id=fbc_e2e_sync_state_cluster_id(namespace, snapshot_context),
             fbc_component=component,
             fbc_image=image,
             snapshot_name=snap_name,

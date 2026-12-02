@@ -433,7 +433,7 @@ def _add_konflux_group(parser: CliArgumentParser) -> None:
     konflux.add_argument(
         "--sync-fbc-context",
         choices=("override", "component"),
-        default="override",
+        default=None,
         help=(
             "With --sync-fbc-e2e-snapshots: Snapshot context to satisfy. component omits the "
             "override label so Integration Service triggers component_<fbc> ITS (EPHC 420/421/422); "
