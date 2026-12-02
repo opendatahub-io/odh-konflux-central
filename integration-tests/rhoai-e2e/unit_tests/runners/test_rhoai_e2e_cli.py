@@ -146,6 +146,22 @@ def test_structural_incompatible_with_watch(parser) -> None:
 def test_sync_fbc_aux_flags_require_sync_mode(parser) -> None:
     with pytest.raises(AppError, match="require --sync-fbc-e2e-snapshots"):
         parse_cli_args(parser, ["--product", "rhoai", "--sync-fbc-dry-run"])
+    with pytest.raises(AppError, match="require --sync-fbc-e2e-snapshots"):
+        parse_cli_args(parser, ["--product", "rhoai", "--sync-fbc-context", "component"])
+
+
+def test_sync_fbc_context_component_with_sync_mode(parser) -> None:
+    args = parse_cli_args(
+        parser,
+        [
+            "--sync-fbc-e2e-snapshots",
+            "--sync-fbc-context",
+            "component",
+            "--konflux-namespace",
+            "rhoai-tenant",
+        ],
+    )
+    assert args.sync_fbc_context == "component"
 
 
 def test_quay_pull_secret_name_defaults_without_flag(parser) -> None:

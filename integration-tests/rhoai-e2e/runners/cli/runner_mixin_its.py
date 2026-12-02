@@ -163,6 +163,11 @@ class RunnerItsAdminMixin:
             rhoai_version_param = self._read_its_params_from_tmp().get("RHOAI_VERSION", "")
         if not rhoai_version_param:
             rhoai_version_param = its_manifest_param(manifest, "RHOAI_VERSION") or ""
+        ocp_naming = (getattr(self.args, "ocp_version", "") or "").strip()
+        if not ocp_naming:
+            ocp_naming = ocp_version_from_rhoai_fbc_name(
+                its_manifest_param(manifest, "RHOAI_FBC_NAME") or ""
+            )
         return build_rhoai_e2e_generate_prefix(
             product=its_manifest_param(manifest, "PRODUCT") or self.args.product,
             version=self._catalog_version_for_naming(
@@ -176,6 +181,7 @@ class RunnerItsAdminMixin:
             components_csv=components_csv,
             enabled_catalog_count=len(self._components_catalog().enabled_component_ids),
             run_owner=self.run_owner,
+            ocp_version=ocp_naming,
         )
 
     def _stage_its_manifest_tmp(self, manifest: Path, *, push_context: bool) -> None:

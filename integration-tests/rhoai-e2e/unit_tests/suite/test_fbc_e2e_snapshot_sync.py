@@ -5,12 +5,21 @@ from __future__ import annotations
 import json
 import unittest
 
-from suite.constants import LABEL_KONFLUX_COMPONENT, LABEL_SNAPSHOT_TYPE, SNAPSHOT_TYPE_OVERRIDE
+from suite.constants import (
+    LABEL_KONFLUX_APPLICATION,
+    LABEL_KONFLUX_COMPONENT,
+    LABEL_SNAPSHOT_TYPE,
+    SNAPSHOT_TYPE_OVERRIDE,
+)
 from suite.fbc_e2e_snapshot_sync import (
+    FBC_SNAPSHOT_CONTEXT_COMPONENT,
+    FBC_SNAPSHOT_CONTEXT_OVERRIDE,
     build_fbc_override_snapshot_json,
+    build_fbc_snapshot_json,
     fbc_e2e_sync_state_cluster_id,
     fbc_sync_exit_code,
     is_fbc_e2e_override_snapshot,
+    parse_fbc_snapshot_context,
     parse_fbc_sync_slices,
     plan_fbc_e2e_snapshot_sync,
 )
@@ -43,6 +52,14 @@ class TestFbcE2eSnapshotSync(unittest.TestCase):
 
     def test_parse_slices_422_only(self) -> None:
         self.assertEqual(parse_fbc_sync_slices("422"), ["422"])
+
+    def test_parse_snapshot_context_default_and_component(self) -> None:
+        self.assertEqual(parse_fbc_snapshot_context(""), FBC_SNAPSHOT_CONTEXT_OVERRIDE)
+        self.assertEqual(parse_fbc_snapshot_context("component"), FBC_SNAPSHOT_CONTEXT_COMPONENT)
+
+    def test_parse_snapshot_context_rejects_unknown(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_fbc_snapshot_context("both")
 
     def test_sync_state_cluster_id_includes_namespace(self) -> None:
         self.assertEqual(fbc_e2e_sync_state_cluster_id("rhoai-tenant"), "fbc-e2e-sync:rhoai-tenant")
@@ -119,6 +136,32 @@ class TestFbcE2eSnapshotSync(unittest.TestCase):
         )
         doc = json.loads(body)
         self.assertEqual(doc["metadata"]["labels"][LABEL_SNAPSHOT_TYPE], SNAPSHOT_TYPE_OVERRIDE)
+
+    def test_build_component_snapshot_json_omits_override_label(self) -> None:
+        body = build_fbc_snapshot_json(
+            namespace="rhoai-tenant",
+            application="rhoai-fbc-fragment-ocp-420",
+            fbc_component="rhoai-fbc-fragment-ocp-420",
+            fbc_image="quay.io/rhoai/rhoai-fbc-fragment@sha256:abc",
+            labels={"appstudio.openshift.io/application": "rhoai-fbc-fragment-ocp-420"},
+            annotations={"rhoai-e2e.trigger-type": "rh-nightly-auto"},
+            git_url="https://github.com/opendatahub-io/odh-konflux-central.git",
+            git_revision="main",
+            snapshot_context=FBC_SNAPSHOT_CONTEXT_COMPONENT,
+        )
+        doc = json.loads(body)
+        self.assertNotIn(LABEL_SNAPSHOT_TYPE, doc["metadata"]["labels"])
+        self.assertEqual(
+            doc["spec"]["components"][0]["name"], "rhoai-fbc-fragment-ocp-420"
+        )
+        self.assertEqual(
+            doc["metadata"]["labels"][LABEL_KONFLUX_APPLICATION],
+            "rhoai-fbc-fragment-ocp-420",
+        )
+        self.assertEqual(
+            doc["metadata"]["labels"][LABEL_KONFLUX_COMPONENT],
+            "rhoai-fbc-fragment-ocp-420",
+        )
 
 
 if __name__ == "__main__":

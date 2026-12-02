@@ -810,6 +810,13 @@ class RunnerTriggerMixin:
             odh_overrides,
             rhoai_version_param=version_display["RHOAI_VERSION"],
         )
+        ocp_naming = (getattr(self.args, "ocp_version", "") or "").strip()
+        if not ocp_naming:
+            from suite.its_trigger_params import ocp_version_from_rhoai_fbc_name
+
+            ocp_naming = ocp_version_from_rhoai_fbc_name(rhoai_fbc_name)
+        if not ocp_naming:
+            ocp_naming = (getattr(self, "resolved_ocp_minor", "") or "").strip()
         generate_prefix = build_rhoai_e2e_generate_prefix(
             product=self.args.product,
             version=fbc_version,
@@ -820,6 +827,7 @@ class RunnerTriggerMixin:
             components_csv=getattr(self.args, "components", "") or "",
             enabled_catalog_count=len(self._components_catalog().enabled_component_ids),
             run_owner=self.run_owner,
+            ocp_version=ocp_naming,
         )
         self._pipelinerun_generate_prefix = generate_prefix
 
@@ -1413,7 +1421,9 @@ class RunnerTriggerMixin:
             build_manual_snapshot_trigger_labels,
         )
         from suite.fbc_e2e_snapshot_sync import (
+            FBC_SNAPSHOT_CONTEXT_OVERRIDE,
             fbc_e2e_sync_state_cluster_id,
+            parse_fbc_snapshot_context,
             parse_fbc_sync_slices,
             plan_fbc_e2e_snapshot_sync,
         )
@@ -1424,6 +1434,18 @@ class RunnerTriggerMixin:
         min_rhoai = "3.5"
         force = bool(getattr(self.args, "force_sync_fbc", False))
         dry_run = bool(getattr(self.args, "sync_fbc_dry_run", False))
+        snapshot_context = parse_fbc_snapshot_context(
+            getattr(self.args, "sync_fbc_context", "") or ""
+        )
+        if snapshot_context == FBC_SNAPSHOT_CONTEXT_OVERRIDE and any(
+            s in ("420", "421") for s in slices
+        ):
+            print(
+                "WARN ocp-420/421: in-tree EPHC ITS use component_rhoai-fbc-fragment-ocp-* "
+                "contexts; override Snapshots will not trigger them. "
+                "Pass --sync-fbc-context component.",
+                file=sys.stderr,
+            )
 
         def _create_snapshot(ns: str, body: str) -> str:
             proc = run_cmd(
@@ -1434,7 +1456,7 @@ class RunnerTriggerMixin:
             )
             return (proc.stdout or "").strip()
 
-        from suite.fbc_e2e_snapshot_sync import build_fbc_override_snapshot_json, fbc_sync_exit_code
+        from suite.fbc_e2e_snapshot_sync import build_fbc_snapshot_json, fbc_sync_exit_code
         from suite.rh_nightly_auto_trigger import record_auto_trigger_success
 
         triggered = 0
@@ -1492,7 +1514,7 @@ class RunnerTriggerMixin:
                         fbc_snapshot_meta=snap_meta if isinstance(snap_meta, dict) else None,
                         local_git_repo=self.script_dir.parent.parent,
                     )
-                    body = build_fbc_override_snapshot_json(
+                    body = build_fbc_snapshot_json(
                         namespace=self.args.namespace,
                         application=app,
                         fbc_component=component,
@@ -1501,9 +1523,12 @@ class RunnerTriggerMixin:
                         annotations=ann,
                         git_url=git_url,
                         git_revision=git_rev,
+                        snapshot_context=snapshot_context,
                     )
                     if dry_run:
-                        print(f"DRY-RUN would create override Snapshot on {app} ({image})")
+                        print(
+                            f"DRY-RUN would create {snapshot_context} Snapshot on {app} ({image})"
+                        )
                         triggered += 1
                         continue
                     snap_name = _create_snapshot(self.args.namespace, body)
@@ -1526,7 +1551,7 @@ class RunnerTriggerMixin:
                 print(f"Created Snapshot {snap_name} on {app} (digest {plan.get('digest', '')[:16]}…)")
         print(
             f"FBC e2e sync: {triggered} triggered, {skipped} skipped, {failures} failed "
-            f"(slices={','.join(slices)})"
+            f"(slices={','.join(slices)}, context={snapshot_context})"
         )
         if failures:
             return 1

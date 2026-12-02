@@ -189,7 +189,7 @@ The [Pipeline flow](#pipeline-flow) diagram is the expected DAG. In the UI:
 
 **`rhoai_e2e.py` default:** Trigger mode creates a **PipelineRun directly** (no Snapshot), so it does **not** fan out via every `IntegrationTestScenario` on the tenant. For **`testops-playpen`** manual Snapshots, old scenarios still on the cluster (`rhoai-test`, `testops-playpen-enterprise-contract`, retired `odh-olminstall-*` names — see [`config/rhoai-e2e-stale-its.yaml`](config/rhoai-e2e-stale-its.yaml)) can start extra runs; run [`runners/report/prune_stale_testops_its.py`](runners/report/prune_stale_testops_its.py) before **`oc create -f test-snapshot.yaml`**. Production FBC apps use **`--enable-its e2e-*`** on `rhoai-fbc-fragment-ocp-*`, not the stale list.
 
-> **PipelineRun naming:** Konflux-visible runs use the **`e2e-`** prefix (end-to-end tests). **`rhoai_e2e.py`** CLI-direct runs use `generateName` `e2e-cli-{user}-{cluster}-…` (e.g. `e2e-cli-nmanos-ephc-rhoai-smoke-7kx2p`; a single `--components` id is appended after the gates). Hyphen tokens that repeat the user, product, gates, or `e2e` are dropped from the cluster label and omitted from later segments when the cluster or ITS profile already carries the same word (e.g. `nmanos-konflux1` → `e2e-cli-nmanos-konflux1-…`, not `…-nmanos-nmanos-konflux1-…`). Integration Service runs use **document 1** in each [`tekton/its/its-*.yaml`](tekton/its/) file (PipelineRun shell first so the git resolver decodes a PipelineRun). `resolverRef.pathInRepo` points at that same file; `generateName` must match `PIPELINERUN_GENERATE_PREFIX` (Tekton cannot substitute params in `generateName`). `--enable-its` applies only **document 2** (IntegrationTestScenario). CLI `--run-its` builds the prefix dynamically via [`create_direct_pipelinerun`](runners/cli/runner_mixin_trigger.py). Production ITS names use `e2e-*` (for example `e2e-konflux-rhoai1-ocp422`); the pipeline and repo folder remain `rhoai-e2e` internally. Rerun a manual run via **`rhoai-e2e.trigger-command`** or repeat the same CLI flags.
+> **PipelineRun naming:** Konflux-visible runs use the **`e2e-`** prefix (end-to-end tests). **`rhoai_e2e.py`** CLI-direct runs use `generateName` `e2e-cli-{user}-{cluster}-{ocp}-…` (e.g. `e2e-cli-nmanos-ephc-ocp50-rhoai-smoke-7kx2p`; a single `--components` id is appended after the gates). The **`ocp`** token is the OCP target from `--ocp-version` / `OCP_VERSION_PREFIX` compacted as `ocp{major}{minor}` (`5.0` → `ocp50`, `4.20` → `ocp420`) and is omitted when unknown or already present in an ITS profile (`e2e-its-ocp422-…`). Hyphen tokens that repeat the user, product, gates, or `e2e` are dropped from the cluster label and omitted from later segments when the cluster or ITS profile already carries the same word (e.g. `nmanos-konflux1` → `e2e-cli-nmanos-konflux1-…`, not `…-nmanos-nmanos-konflux1-…`). Integration Service runs use **document 1** in each [`tekton/its/its-*.yaml`](tekton/its/) file (PipelineRun shell first so the git resolver decodes a PipelineRun). `resolverRef.pathInRepo` points at that same file; `generateName` must match `PIPELINERUN_GENERATE_PREFIX` (Tekton cannot substitute params in `generateName`). `--enable-its` applies only **document 2** (IntegrationTestScenario). CLI `--run-its` builds the prefix dynamically via [`create_direct_pipelinerun`](runners/cli/runner_mixin_trigger.py). Production ITS names use `e2e-*` (for example `e2e-konflux-rhoai1-ocp422`); the pipeline and repo folder remain `rhoai-e2e` internally. Rerun a manual run via **`rhoai-e2e.trigger-command`** or repeat the same CLI flags.
 
 **Quay pull auth (Vault default):** Install, structural FBC, and registry prep load `quay.io/rhoai`
 credentials at runtime via mounted **`vault-approle`** → Vault KV **`apps/rhods-ci/aws/rosa-hcp`**
@@ -270,7 +270,7 @@ For generic Konflux testing (login, namespaces, [PipelineRun](../../doc/contribu
 
 Integration Service may start conforma and rhoai-e2e **PipelineRuns on the same Snapshot in parallel**. In-pipeline **`wait-for-conforma`** polls for up to **`CONFORMA_GATE_TIMEOUT_SEC`** (default 1800s) and can time out after conforma already succeeded.
 
-In-tree FBC [ITS](../../doc/contributing-konflux-testing-rhoai.md#its) set **`WAIT_FOR_CONFORMA=false`** so auto-runs do not poll inside rhoai-e2e. **`MIN_RHOAI_VERSION`** (default `3.5`) still skips e2e when the snapshot catalog line is below that floor. Tenant operators must wire [Konflux test order](https://konflux-ci.dev/docs/testing/integration/order/) so e2e ITS PLRs are **not created until conforma passes** on the same Snapshot. Confirm conforma **`metadata.name`** on the cluster before applying a graph; conforma definitions live in releng / tenant CRs, not in this repo.
+In-tree EPHC [ITS](../../doc/contributing-konflux-testing-rhoai.md#its) listen on **`component_rhoai-fbc-fragment-ocp-{420,421,422}`** and keep the pipeline default **`WAIT_FOR_CONFORMA=true`**. Conforma selects the same component contexts, so both sides of each tenant **`ComponentGroup.testGraph`** edge match the **same build Snapshot**. **`MIN_RHOAI_VERSION`** (default `3.5`) still skips e2e when the snapshot catalog line is below that floor. Tenant operators must wire [Konflux test order](https://konflux-ci.dev/docs/testing/integration/order/) with **`failFast: true`** on the conforma prerequisite so e2e ITS PLRs are **not created until conforma passes**. Confirm conforma **`metadata.name`** on the cluster before applying a graph; conforma definitions live in releng / tenant CRs, not in this repo.
 
 | FBC application              | Conforma ITS (prerequisite)       | rhoai-e2e ITS (dependent)                                                                  |
 | ---------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -280,34 +280,46 @@ In-tree FBC [ITS](../../doc/contributing-konflux-testing-rhoai.md#its) set **`WA
 
 After changing **`WAIT_FOR_CONFORMA`** or **`spec.contexts`** in `tekton/its/`, re-run **`--enable-its`** for each profile on the FBC apps.
 
-**ITS cadence (Track A + B):** In-tree rhoai-e2e ITS use Konflux context **`override`** so fragment **on-push** Snapshots no longer start e2e (conforma may still run). Cron or releng automation creates **override** Snapshots when the catalog digest changes:
+**ITS cadence (Track A + B):** EPHC 420/421/422 trigger on FBC **component builds** (`component_*` Snapshots), gated by conforma through **`ComponentGroup.testGraph`**. `e2e-konflux-rhoai1-ocp422` stays on **`override`**. When you need digest dedupe or an explicit re-trigger, create a gated sync Snapshot in the matching context:
 
 ```bash
-# Track A — up to 4 e2e PLRs when 420/421/422 digests changed (every few days)
-python3 integration-tests/rhoai-e2e/rhoai_e2e.py --sync-fbc-e2e-snapshots --konflux-namespace rhoai-tenant
+# Track A — EPHC 420/421/422, up to 3 e2e PLRs when digests changed (every few days)
+python3 integration-tests/rhoai-e2e/rhoai_e2e.py --sync-fbc-e2e-snapshots \
+  --sync-fbc-context component --konflux-namespace rhoai-tenant
 
-# Track B — promotion-style ~1–2/day on 422 only (konflux-rhoai1 + EPHC 422 ITS when digest changes)
-python3 integration-tests/rhoai-e2e/rhoai_e2e.py --sync-fbc-e2e-snapshots --sync-fbc-slices 422 --konflux-namespace rhoai-tenant
+# Track B — EPHC 422 only, component context
+python3 integration-tests/rhoai-e2e/rhoai_e2e.py --sync-fbc-e2e-snapshots \
+  --sync-fbc-slices 422 --sync-fbc-context component --konflux-namespace rhoai-tenant
 ```
 
-Digest state: **`~/.cache/rhoai-e2e/rh-nightly-last-triggered.json`**. Pass **`--force-sync-fbc`** or **`--sync-fbc-dry-run`** to override or preview. Sync persists state **after each** successful Snapshot; resolver errors exit **non-zero** (digest-only skips still exit 0).
+`--sync-fbc-context component` omits the override type label, so Integration Service derives `component_<fbc_component>` from `spec.components` and triggers the in-tree EPHC ITS. The default (`override`) covers `e2e-konflux-rhoai1-ocp422` only:
 
-**Rollout (RHAI-21827):** [`WAIT_FOR_CONFORMA=false`](tekton/its/) and **`override`** contexts are **not** sufficient alone. Do **not** re-`--enable-its` / cron sync until **tenant testGraph** orders conforma → e2e on the same Snapshot with **`failFast: true`** on the conforma prerequisite (Konflux default is `false`). Track B promotion Snapshots / ReleasePlan selection is **not** implemented here — `--sync-fbc-slices 422` mirrors the latest fragment-app image only. Schedule cadence and capture budget evidence are operator-owned.
+```bash
+# K-R1 promotion-style ~1–2/day on 422 (override context)
+python3 integration-tests/rhoai-e2e/rhoai_e2e.py --sync-fbc-e2e-snapshots \
+  --sync-fbc-slices 422 --konflux-namespace rhoai-tenant
+```
+
+Do not add `override` to a `component_*` ITS: conforma would not match the override Snapshot, leaving the testGraph edge without a prerequisite. A plain FBC component build is already an equivalent gated trigger (no digest change, no build, no Snapshot, no e2e), so cron sync is optional for EPHC; use `--run-its` for one-shot verification. Digest state: **`~/.cache/rhoai-e2e/rh-nightly-last-triggered.json`**. Pass **`--force-sync-fbc`** or **`--sync-fbc-dry-run`** to override or preview. Sync persists state **after each** successful Snapshot; resolver errors exit **non-zero** (digest-only skips still exit 0).
+
+**Rollout (RHAI-21827):** `component_*` contexts plus default **`WAIT_FOR_CONFORMA=true`** only gate e2e once **tenant testGraph** orders conforma → e2e on the same Snapshot with **`failFast: true`** on the conforma prerequisite (Konflux default is `false`). Track B promotion Snapshots / ReleasePlan selection is **not** implemented here — sync mirrors the latest fragment-app image only. Schedule cadence and capture budget evidence are operator-owned.
 
 Rh-nightly stays on **FBC ocp-422** (full matrix, external cluster). EPHC smoke is split across FBC apps: **ocp-420 = slice A** (all smoke except Cypress/platform), **ocp-421 = slice B** (`dashboard_cypress` + `platform` only). Debug on **`testops-playpen`** with `--run-its e2e-ephc-ocp420-wb-mr-msrv-mrt-maas` or `e2e-ephc-ocp421-dcy-plat` plus **`--konflux-app testops-playpen`** (and **`--local-its`** when using a fork branch). Do **not** `--enable-its` for the ocp-420 / ocp-421 ITS on FBC apps until after this PR merges upstream; re-applying the ocp-420 ITS cuts that app over from full matrix to slice A.
 
 | ITS name                                                      | Konflux Application              | Cluster                      | `CLUSTER_SOURCE`              | Auto-trigger context                    | Smoke          | ITS PipelineRun prefix                                             |
 | ------------------------------------------------------------- | -------------------------------- | ---------------------------- | ----------------------------- | --------------------------------------- | -------------- | ------------------------------------------------------------------ |
-| `e2e-ephc-ocp422-aip-ray-mlf-ogx-ais-tr-sprk-cf-llam-dsw-wbi` | **`rhoai-fbc-fragment-ocp-422`** | EPHC (ephemeral)             | `EPHC`                        | `override` (`--sync-fbc-e2e-snapshots`) | **mlops+tail** | `e2e-its-e2e-ephc-ocp422-aip-ray-…-` (trimmed to DNS 63 if needed) |
+| `e2e-ephc-ocp422-aip-ray-mlf-ogx-ais-tr-sprk-cf-llam-dsw-wbi` | **`rhoai-fbc-fragment-ocp-422`** | EPHC (ephemeral)             | `EPHC`                        | `component_rhoai-fbc-fragment-ocp-422`  | **mlops+tail** | `e2e-its-e2e-ephc-ocp422-aip-ray-…-` (trimmed to DNS 63 if needed) |
 | `e2e-konflux-rhoai1-ocp422`                                   | **`rhoai-fbc-fragment-ocp-422`** | konflux-rhoai1 (external S3) | `rhoai-e2e-s3-konflux-rhoai1` | `override` (`--sync-fbc-slices 422`)    | full matrix    | `e2e-its-e2e-konflux-rhoai1-ocp422-*` (4h timeout)                 |
-| `e2e-ephc-ocp420-wb-mr-msrv-mrt-maas`                         | **`rhoai-fbc-fragment-ocp-420`** | EPHC (ephemeral)             | `EPHC`                        | `override` (`--sync-fbc-e2e-snapshots`) | **slice A**    | `e2e-its-e2e-ephc-ocp420-wb-mr-msrv-mrt-maas-*`                    |
-| `e2e-ephc-ocp421-dcy-plat`                                    | **`rhoai-fbc-fragment-ocp-421`** | EPHC (ephemeral)             | `EPHC`                        | `override` (`--sync-fbc-e2e-snapshots`) | **slice B**    | `e2e-its-e2e-ephc-ocp421-dcy-plat-*`                               |
+| `e2e-ephc-ocp420-wb-mr-msrv-mrt-maas`                         | **`rhoai-fbc-fragment-ocp-420`** | EPHC (ephemeral)             | `EPHC`                        | `component_rhoai-fbc-fragment-ocp-420`  | **slice A**    | `e2e-its-e2e-ephc-ocp420-wb-mr-msrv-mrt-maas-*`                    |
+| `e2e-ephc-ocp421-dcy-plat`                                    | **`rhoai-fbc-fragment-ocp-421`** | EPHC (ephemeral)             | `EPHC`                        | `component_rhoai-fbc-fragment-ocp-421`  | **slice B**    | `e2e-its-e2e-ephc-ocp421-dcy-plat-*`                               |
 
 Use [`rhoai_e2e.py`](rhoai_e2e.py) to apply or remove in-tree [ITS](../../doc/contributing-konflux-testing-rhoai.md#its) manifests by **`metadata.name`**, **rhoai-e2e-relative path** (preferred, e.g. `tekton/its/its-e2e-ephc-ocp422-aip-ray-mlf-ogx-ais-tr-sprk-cf-llam-dsw-wbi.yaml`), **repo-relative path** (e.g. `integration-tests/rhoai-e2e/tekton/its/…`), or **absolute path** under the repository root. **`--enable-its`** applies the ITS only (launch-and-forget); only Konflux rollout flags are allowed (`--konflux-repo`, `--konflux-branch`, `--konflux-app`). **`--run-its`** creates a one-shot direct CLI PipelineRun (`e2e-cli-*`, Konflux **Incoming**) without applying ITS; cluster and test overrides (`--components`, `--tests`, `--external-kubeconfig`, etc.) are allowed.
 
 **Debug on playpen:** pass **`--konflux-app testops-playpen`** on `--enable-its` or `--run-its` to patch `spec.application` at apply time (does not auto-trigger on upstream FBC builds — playpen Snapshots only). Pass **`--external-kubeconfig PATH`** on **`--run-its`** to run on a pooled cluster instead of `rhoai-e2e-kubeconfig-rh-nightly-pm`. Omit both flags to use manifest defaults (`rhoai-fbc-fragment-ocp-422` + rh-nightly-pm secret for rh-nightly).
 
-**Steady state (rh-nightly / konflux-rhoai1 on ocp-422 FBC app):** **`--enable-its` alone does not start e2e** — these ITS listen on context **`override`**, so e2e PLRs run only after cron or manual **`--sync-fbc-e2e-snapshots`** creates override Snapshots (and tenant **testGraph** orders conforma → e2e with **`failFast: true`** on the conforma prerequisite). Apply from **`main`** after merge.
+**Steady state — EPHC 420/421/422:** after **`--enable-its`**, each FBC **component build** produces a `component_*` Snapshot and starts e2e once conforma passes (tenant **testGraph**, **`failFast: true`**). No `override` context and no cron sync are required; for a manual re-trigger without a new build, run **`--sync-fbc-e2e-snapshots --sync-fbc-context component --sync-fbc-slices <NNN>`** or use **`--run-its`**.
+
+**Steady state — konflux-rhoai1 (ocp-422 FBC app):** **`--enable-its` alone does not start e2e** — this ITS listens on context **`override`**, so e2e PLRs run only after cron or manual **`--sync-fbc-e2e-snapshots --sync-fbc-slices 422`** creates override Snapshots. Apply from **`main`** after merge.
 
 ```bash
 python3 integration-tests/rhoai-e2e/rhoai_e2e.py \
@@ -317,7 +329,7 @@ python3 integration-tests/rhoai-e2e/rhoai_e2e.py \
   --konflux-namespace rhoai-tenant
 ```
 
-**After this PR merges upstream** (EPHC slice A on 420 + slice B on 421):
+**After this PR merges upstream** (EPHC slice A on 420 + slice B on 421). Reapplying switches these ITS to `component_*`, so retire any `override`-context cron for 420/421 or switch it to `--sync-fbc-context component`; the next FBC component build then triggers e2e after conforma passes:
 
 ```bash
 python3 integration-tests/rhoai-e2e/rhoai_e2e.py \

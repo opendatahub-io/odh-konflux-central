@@ -34,6 +34,8 @@ spec:
 # the first document). document 2 = IntegrationTestScenario (`--enable-its` / `--run-its`).
 # EPHC smoke slice B: auto on rhoai-fbc-fragment-ocp-421 (pairs with ocp420 = A).
 # Slice B COMPONENTS: dashboard_cypress + platform only.
+# Trigger: component_rhoai-fbc-fragment-ocp-421 build Snapshot; conforma gates via testGraph.
+# Manual re-trigger: --sync-fbc-e2e-snapshots --sync-fbc-context component (not override).
 # Debug: --run-its e2e-ephc-ocp421-dcy-plat --konflux-app testops-playpen
 # Enable on FBC only after upstream merge.
 apiVersion: appstudio.redhat.com/v1beta2
@@ -46,8 +48,8 @@ metadata:
 spec:
   application: rhoai-fbc-fragment-ocp-421
   contexts:
-    - description: EPHC 421 slice B on CLI override Snapshots (rhoai_e2e.py --sync-fbc-e2e-snapshots)
-      name: override
+    - description: RHOAI EPHC smoke slice B when rhoai-fbc-fragment-ocp-421 builds
+      name: component_rhoai-fbc-fragment-ocp-421
   params:
     - name: CLUSTER_SOURCE
       value: "EPHC"
@@ -69,8 +71,6 @@ spec:
       value: "unspecified (default)"
     - name: MIN_RHOAI_VERSION
       value: "3.5"
-    - name: WAIT_FOR_CONFORMA
-      value: "false"
     - name: TEST_GATES
       value: "bvt,smoke"
     - name: COMPONENTS

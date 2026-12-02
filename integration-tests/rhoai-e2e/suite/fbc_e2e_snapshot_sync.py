@@ -5,7 +5,13 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Protocol
 
-from suite.constants import LABEL_SNAPSHOT_TYPE, SNAPSHOT_TYPE_OVERRIDE, TRIGGER_TYPE_RH_NIGHTLY_AUTO
+from suite.constants import (
+    LABEL_KONFLUX_APPLICATION,
+    LABEL_KONFLUX_COMPONENT,
+    LABEL_SNAPSHOT_TYPE,
+    SNAPSHOT_TYPE_OVERRIDE,
+    TRIGGER_TYPE_RH_NIGHTLY_AUTO,
+)
 from suite.rh_nightly_auto_trigger import (
     build_auto_trigger_snapshot_doc,
     build_override_snapshot_labels,
@@ -17,6 +23,21 @@ from suite.rh_nightly_auto_trigger import (
 
 FBC_E2E_SYNC_CLUSTER_ID = "fbc-e2e-sync"
 
+FBC_SNAPSHOT_CONTEXT_OVERRIDE = "override"
+FBC_SNAPSHOT_CONTEXT_COMPONENT = "component"
+FBC_SNAPSHOT_CONTEXTS = (FBC_SNAPSHOT_CONTEXT_OVERRIDE, FBC_SNAPSHOT_CONTEXT_COMPONENT)
+
+
+def parse_fbc_snapshot_context(raw: str) -> str:
+    """Return ``override`` (default) or ``component`` for manually created Snapshots."""
+    text = (raw or "").strip().lower()
+    if not text:
+        return FBC_SNAPSHOT_CONTEXT_OVERRIDE
+    if text not in FBC_SNAPSHOT_CONTEXTS:
+        known = ", ".join(FBC_SNAPSHOT_CONTEXTS)
+        raise ValueError(f"unknown --sync-fbc-context {raw!r} (allowed: {known})")
+    return text
+
 
 def fbc_e2e_sync_state_cluster_id(namespace: str) -> str:
     ns = (namespace or "").strip() or "default"
@@ -24,7 +45,7 @@ def fbc_e2e_sync_state_cluster_id(namespace: str) -> str:
 
 
 def is_fbc_e2e_override_snapshot(snap_obj: dict[str, Any]) -> bool:
-    """True for override Snapshots created by ``--sync-fbc-e2e-snapshots`` (not FBC builds)."""
+    """True for manual Snapshots created by ``--sync-fbc-e2e-snapshots`` (not FBC builds)."""
     meta = snap_obj.get("metadata")
     if not isinstance(meta, dict):
         return False
@@ -141,7 +162,7 @@ def plan_fbc_e2e_snapshot_sync(
     return plans
 
 
-def build_fbc_override_snapshot_json(
+def build_fbc_snapshot_json(
     *,
     namespace: str,
     application: str,
@@ -151,9 +172,23 @@ def build_fbc_override_snapshot_json(
     annotations: dict[str, str],
     git_url: str,
     git_revision: str,
+    snapshot_context: str = FBC_SNAPSHOT_CONTEXT_OVERRIDE,
 ) -> str:
-    base_labels = build_override_snapshot_labels(application=application, fbc_component=fbc_component)
-    base_labels.update(labels)
+    """Build a gated sync Snapshot for ``override`` or ``component_<name>`` ITS contexts.
+
+    ``component`` omits the override type label, so Integration Service derives
+    ``component_<fbc_component>`` from ``spec.components`` and matches in-tree EPHC ITS.
+    """
+    context = parse_fbc_snapshot_context(snapshot_context)
+    base_labels = dict(labels)
+    if context == FBC_SNAPSHOT_CONTEXT_OVERRIDE:
+        base_labels = build_override_snapshot_labels(
+            application=application, fbc_component=fbc_component
+        )
+        base_labels.update(labels)
+    else:
+        base_labels.setdefault(LABEL_KONFLUX_APPLICATION, application)
+        base_labels.setdefault(LABEL_KONFLUX_COMPONENT, fbc_component)
     doc = build_auto_trigger_snapshot_doc(
         namespace=namespace,
         application=application,
@@ -168,6 +203,30 @@ def build_fbc_override_snapshot_json(
     return json.dumps(doc)
 
 
+def build_fbc_override_snapshot_json(
+    *,
+    namespace: str,
+    application: str,
+    fbc_component: str,
+    fbc_image: str,
+    labels: dict[str, str],
+    annotations: dict[str, str],
+    git_url: str,
+    git_revision: str,
+) -> str:
+    return build_fbc_snapshot_json(
+        namespace=namespace,
+        application=application,
+        fbc_component=fbc_component,
+        fbc_image=fbc_image,
+        labels=labels,
+        annotations=annotations,
+        git_url=git_url,
+        git_revision=git_revision,
+        snapshot_context=FBC_SNAPSHOT_CONTEXT_OVERRIDE,
+    )
+
+
 def apply_fbc_e2e_sync_plans(
     *,
     namespace: str,
@@ -179,6 +238,7 @@ def apply_fbc_e2e_sync_plans(
     git_revision: str,
     create_snapshot,
     dry_run: bool,
+    snapshot_context: str = FBC_SNAPSHOT_CONTEXT_OVERRIDE,
 ) -> tuple[int, int]:
     """``create_snapshot`` is ``(namespace, json_body) -> snapshot_name``."""
     triggered = 0
@@ -193,7 +253,7 @@ def apply_fbc_e2e_sync_plans(
             print(f"SKIP ocp-{slice_key} ({app}): {plan.get('reason', '')}")
             continue
         image = str(plan.get("image", ""))
-        body = build_fbc_override_snapshot_json(
+        body = build_fbc_snapshot_json(
             namespace=namespace,
             application=app,
             fbc_component=component,
@@ -202,9 +262,12 @@ def apply_fbc_e2e_sync_plans(
             annotations=annotations,
             git_url=git_url,
             git_revision=git_revision,
+            snapshot_context=snapshot_context,
         )
         if dry_run:
-            print(f"DRY-RUN would create override Snapshot on {app} ({image[:48]}…)")
+            print(
+                f"DRY-RUN would create {snapshot_context} Snapshot on {app} ({image[:48]}…)"
+            )
             triggered += 1
             continue
         snap_name = create_snapshot(namespace, body)
