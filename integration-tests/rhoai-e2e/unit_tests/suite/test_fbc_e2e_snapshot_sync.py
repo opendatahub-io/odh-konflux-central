@@ -134,6 +134,38 @@ class TestFbcE2eSnapshotSync(unittest.TestCase):
             snapshot_context=FBC_SNAPSHOT_CONTEXT_COMPONENT,
         )
         self.assertEqual(component_plans[0]["action"], "trigger")
+        reverse_state = {
+            "fbc-e2e-sync:rhoai-tenant:component:rhoai-fbc-fragment-ocp-422": {"digest": "abc"}
+        }
+        override_after_component = plan_fbc_e2e_snapshot_sync(
+            resolver=resolver,
+            namespace="rhoai-tenant",
+            slices=["422"],
+            state=reverse_state,
+            min_rhoai="3.5",
+            force=False,
+            snapshot_context=FBC_SNAPSHOT_CONTEXT_OVERRIDE,
+        )
+        self.assertEqual(override_after_component[0]["action"], "trigger")
+
+    def test_plan_migrates_legacy_override_state(self) -> None:
+        image = "quay.io/rhoai/rhoai-fbc-fragment@sha256:abc"
+        legacy_state = {
+            "fbc-e2e-sync:rhoai-tenant:rhoai-fbc-fragment-ocp-422": {"digest": "abc"}
+        }
+        plans = plan_fbc_e2e_snapshot_sync(
+            resolver=_Resolver({"rhoai-fbc-fragment-ocp-422": image}),
+            namespace="rhoai-tenant",
+            slices=["422"],
+            state=legacy_state,
+            min_rhoai="3.5",
+            force=False,
+            snapshot_context=FBC_SNAPSHOT_CONTEXT_OVERRIDE,
+        )
+        self.assertEqual(plans[0]["action"], "skip")
+        self.assertIn(
+            "fbc-e2e-sync:rhoai-tenant:override:rhoai-fbc-fragment-ocp-422", legacy_state
+        )
 
     def test_plan_resolver_failure_is_fail_not_skip(self) -> None:
         resolver = _Resolver({})
