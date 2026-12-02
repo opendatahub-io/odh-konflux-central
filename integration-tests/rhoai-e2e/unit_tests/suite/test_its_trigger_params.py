@@ -215,6 +215,10 @@ class ItsTriggerParamsTests(unittest.TestCase):
             ocp_version_from_rhoai_fbc_name("rhoai-fbc-fragment-ocp-421"),
             "4.21",
         )
+        self.assertEqual(
+            ocp_version_from_rhoai_fbc_name("rhoai-fbc-fragment-ocp-50"),
+            "5.0",
+        )
         self.assertEqual(ocp_version_from_rhoai_fbc_name("odh-operator-catalog"), "")
 
     def test_ocp_version_external(self) -> None:

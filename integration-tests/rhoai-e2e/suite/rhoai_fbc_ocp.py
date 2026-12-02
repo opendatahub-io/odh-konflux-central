@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 _OCP_MINOR_RE = re.compile(r"^(\d+)\.(\d+)$")
-_RHOAI_FBC_OCP_COMPONENT_RE = re.compile(r"^rhoai-fbc-fragment-ocp-(\d)(\d{2})$", re.IGNORECASE)
+_RHOAI_FBC_OCP_COMPONENT_RE = re.compile(r"^rhoai-fbc-fragment-ocp-(\d)(\d+)$", re.IGNORECASE)
 
 
 def normalize_ocp_minor(text: str) -> str:
@@ -18,12 +18,14 @@ def normalize_ocp_minor(text: str) -> str:
 
 
 def rhoai_fbc_name_from_ocp_minor(ocp_minor: str) -> str:
-    """``4.21`` → ``rhoai-fbc-fragment-ocp-421``. Empty for OCP 5.x (no fragment yet)."""
+    """``4.21`` → ``rhoai-fbc-fragment-ocp-421``; ``5.0`` → ``rhoai-fbc-fragment-ocp-50``."""
     minor = normalize_ocp_minor(ocp_minor)
     major_s, minor_s = minor.split(".", 1)
-    if major_s != "4":
-        return ""
-    return f"rhoai-fbc-fragment-ocp-{major_s}{int(minor_s):02d}"
+    if major_s == "4":
+        return f"rhoai-fbc-fragment-ocp-{major_s}{int(minor_s):02d}"
+    if major_s == "5":
+        return f"rhoai-fbc-fragment-ocp-{major_s}{int(minor_s)}"
+    return ""
 
 
 def rhoai_fbc_name_from_rhoai_version(version: str) -> str:

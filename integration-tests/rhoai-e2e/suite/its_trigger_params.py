@@ -23,7 +23,7 @@ _RHOAI_APP_CATALOG_LINE_RE = re.compile(
     re.IGNORECASE,
 )
 _STABLE_CHANNEL_VERSION_RE = re.compile(r"^stable-(\d+\.\d+)$")
-_RHOAI_FBC_OCP_RE = re.compile(r"ocp-(\d)(\d{2})\b", re.IGNORECASE)
+_RHOAI_FBC_OCP_RE = re.compile(r"ocp-(\d)(\d+)\b", re.IGNORECASE)
 _OCP_MINOR_PREFIX_RE = re.compile(r"^(\d+\.\d+)")
 _PLACEHOLDER_OCP_RE = re.compile(
     r"(unspecified|latest|\(default\)|\bdefault\b|\bn/a\b)",
@@ -198,10 +198,10 @@ def rhoai_version_from_channel(update_channel: str) -> str:
 
 
 def ocp_version_from_rhoai_fbc_name(rhoai_fbc_name: str) -> str:
-    """Infer catalog OCP minor from names like ``rhoai-fbc-fragment-ocp-421`` → ``4.21``."""
+    """Infer catalog OCP minor from ``rhoai-fbc-fragment-ocp-421`` → ``4.21`` (or ``-50`` → ``5.0``)."""
     match = _RHOAI_FBC_OCP_RE.search((rhoai_fbc_name or "").strip())
     if match:
-        return f"{match.group(1)}.{match.group(2)}"
+        return f"{match.group(1)}.{int(match.group(2))}"
     return ""
 
 
