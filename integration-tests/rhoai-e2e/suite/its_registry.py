@@ -9,6 +9,7 @@ from suite.constants import (
     E2E_EPHC_OCP420_CORE,
     E2E_EPHC_OCP421,
     E2E_EPHC_OCP422_MLOPS_TAIL,
+    E2E_EPHC_OCP50,
     E2E_KONFLUX_RHOAI1_OCP422,
 )
 from suite.errors import AppError
@@ -24,6 +25,7 @@ _ITS_DEFAULT_KONFLUX_APP_BY_NAME: dict[str, str] = {
     E2E_EPHC_OCP420_CORE: "rhoai-fbc-fragment-ocp-420",
     E2E_EPHC_OCP421: "rhoai-fbc-fragment-ocp-421",
     E2E_EPHC_OCP422_MLOPS_TAIL: "rhoai-fbc-fragment-ocp-422",
+    E2E_EPHC_OCP50: "rhoai-fbc-fragment-ocp-50",
     E2E_KONFLUX_RHOAI1_OCP422: "rhoai-fbc-fragment-ocp-422",
 }
 

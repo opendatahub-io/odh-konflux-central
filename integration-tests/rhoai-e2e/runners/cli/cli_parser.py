@@ -424,9 +424,20 @@ def _add_konflux_group(parser: CliArgumentParser) -> None:
         "--sync-fbc-e2e-snapshots",
         action="store_true",
         help=(
-            "Track A/B cadence: create Konflux override Snapshots on rhoai-fbc-fragment-ocp-{420,421,422} "
-            "when the catalog digest changed (Integration Service; ITS contexts override). "
+            "Track A/B cadence: create gated Konflux Snapshots on rhoai-fbc-fragment-ocp-{420,421,422} "
+            "when the catalog digest changed (Integration Service). Use --sync-fbc-context "
+            "component for in-tree EPHC ITS; override for e2e-konflux-rhoai1. "
             "State file: ~/.cache/rhoai-e2e/rh-nightly-last-triggered.json."
+        ),
+    )
+    konflux.add_argument(
+        "--sync-fbc-context",
+        choices=("override", "component"),
+        default=None,
+        help=(
+            "With --sync-fbc-e2e-snapshots: Snapshot context to satisfy. component omits the "
+            "override label so Integration Service triggers component_<fbc> ITS (EPHC 420/421/422); "
+            "override (default) triggers override ITS (e2e-konflux-rhoai1-ocp422)."
         ),
     )
     konflux.add_argument(

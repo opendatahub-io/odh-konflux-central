@@ -33,6 +33,9 @@ spec:
 # Colocated manifest: document 1 = PipelineRun shell (Integration Service resolver reads
 # the first document). document 2 = IntegrationTestScenario (`--enable-its` / `--run-its`).
 # EPHC smoke slice 420-core: model path + MaaS (~2h guest budget after install).
+# Trigger: FBC component build Snapshot (component_rhoai-fbc-fragment-ocp-420); conforma
+# gates e2e via tenant testGraph. Manual re-trigger: --sync-fbc-e2e-snapshots
+# --sync-fbc-context component (do not use override context).
 # Debug: --run-its e2e-ephc-ocp420-wb-mr-msrv-mrt-maas --konflux-app testops-playpen
 apiVersion: appstudio.redhat.com/v1beta2
 kind: IntegrationTestScenario
@@ -44,8 +47,8 @@ metadata:
 spec:
   application: rhoai-fbc-fragment-ocp-420
   contexts:
-    - description: EPHC 420 smoke on CLI override Snapshots (rhoai_e2e.py --sync-fbc-e2e-snapshots)
-      name: override
+    - description: EPHC 420 core smoke when rhoai-fbc-fragment-ocp-420 builds
+      name: component_rhoai-fbc-fragment-ocp-420
   params:
     - name: CLUSTER_SOURCE
       value: "EPHC"
@@ -67,8 +70,6 @@ spec:
       value: "unspecified (default)"
     - name: MIN_RHOAI_VERSION
       value: "3.5"
-    - name: WAIT_FOR_CONFORMA
-      value: "false"
     - name: TEST_GATES
       value: "bvt,smoke"
     - name: COMPONENTS

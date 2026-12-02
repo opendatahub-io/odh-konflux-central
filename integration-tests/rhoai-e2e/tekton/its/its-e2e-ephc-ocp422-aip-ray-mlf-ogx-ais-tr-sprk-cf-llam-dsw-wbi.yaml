@@ -33,6 +33,8 @@ spec:
 # Colocated manifest: document 1 = PipelineRun shell (Integration Service resolver reads
 # the first document). document 2 = IntegrationTestScenario (`--enable-its` / `--run-its`).
 # EPHC smoke on ocp-422 FBC: mlops + llama_stack / distributed_workloads / workbench_images.
+# Trigger: component_rhoai-fbc-fragment-ocp-422 build Snapshot; conforma gates via testGraph.
+# Manual re-trigger: --sync-fbc-e2e-snapshots --sync-fbc-context component (not override).
 # Debug: --run-its e2e-ephc-ocp422-aip-ray-mlf-ogx-ais-tr-sprk-cf-llam-dsw-wbi --konflux-app testops-playpen
 apiVersion: appstudio.redhat.com/v1beta2
 kind: IntegrationTestScenario
@@ -44,8 +46,8 @@ metadata:
 spec:
   application: rhoai-fbc-fragment-ocp-422
   contexts:
-    - description: EPHC 422 mlops+tail on CLI override Snapshots (rhoai_e2e.py --sync-fbc-e2e-snapshots)
-      name: override
+    - description: EPHC 422 mlops+tail smoke when rhoai-fbc-fragment-ocp-422 builds
+      name: component_rhoai-fbc-fragment-ocp-422
   params:
     - name: CLUSTER_SOURCE
       value: "EPHC"
@@ -67,8 +69,6 @@ spec:
       value: "unspecified (default)"
     - name: MIN_RHOAI_VERSION
       value: "3.5"
-    - name: WAIT_FOR_CONFORMA
-      value: "false"
     - name: TEST_GATES
       value: "bvt,smoke"
     - name: COMPONENTS

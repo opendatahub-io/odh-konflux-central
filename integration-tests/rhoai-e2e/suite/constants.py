@@ -14,10 +14,12 @@ E2E_EPHC_OCP422_MLOPS_TAIL = (
     "e2e-ephc-ocp422-aip-ray-mlf-ogx-ais-tr-sprk-cf-llam-dsw-wbi"
 )
 E2E_KONFLUX_RHOAI1_OCP422 = "e2e-konflux-rhoai1-ocp422"
+E2E_EPHC_OCP50 = "e2e-ephc-ocp50-msrv-mrt-aip-ais"
 E2E_EPHC_PLAYPEN_ITS_NAMES: tuple[str, ...] = (
     E2E_EPHC_OCP420_CORE,
     E2E_EPHC_OCP421,
     E2E_EPHC_OCP422_MLOPS_TAIL,
+    E2E_EPHC_OCP50,
 )
 
 RHOAI_E2E_EPHC_ITS_NAME = E2E_EPHC_OCP420_CORE

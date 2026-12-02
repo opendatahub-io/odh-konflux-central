@@ -5,11 +5,18 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Protocol
 
-from suite.constants import LABEL_SNAPSHOT_TYPE, SNAPSHOT_TYPE_OVERRIDE, TRIGGER_TYPE_RH_NIGHTLY_AUTO
+from suite.constants import (
+    LABEL_KONFLUX_APPLICATION,
+    LABEL_KONFLUX_COMPONENT,
+    LABEL_SNAPSHOT_TYPE,
+    SNAPSHOT_TYPE_OVERRIDE,
+    TRIGGER_TYPE_RH_NIGHTLY_AUTO,
+)
 from suite.rh_nightly_auto_trigger import (
     build_auto_trigger_snapshot_doc,
     build_override_snapshot_labels,
     decide_auto_trigger,
+    last_triggered_state_key,
     load_last_triggered_state,
     record_auto_trigger_success,
     save_last_triggered_state,
@@ -17,14 +24,49 @@ from suite.rh_nightly_auto_trigger import (
 
 FBC_E2E_SYNC_CLUSTER_ID = "fbc-e2e-sync"
 
+FBC_SNAPSHOT_CONTEXT_OVERRIDE = "override"
+FBC_SNAPSHOT_CONTEXT_COMPONENT = "component"
+FBC_SNAPSHOT_CONTEXTS = (FBC_SNAPSHOT_CONTEXT_OVERRIDE, FBC_SNAPSHOT_CONTEXT_COMPONENT)
 
-def fbc_e2e_sync_state_cluster_id(namespace: str) -> str:
+
+def parse_fbc_snapshot_context(raw: str) -> str:
+    """Return ``override`` (default) or ``component`` for manually created Snapshots."""
+    text = (raw or "").strip().lower()
+    if not text:
+        return FBC_SNAPSHOT_CONTEXT_OVERRIDE
+    if text not in FBC_SNAPSHOT_CONTEXTS:
+        known = ", ".join(FBC_SNAPSHOT_CONTEXTS)
+        raise ValueError(f"unknown --sync-fbc-context {raw!r} (allowed: {known})")
+    return text
+
+
+def fbc_e2e_sync_state_cluster_id(
+    namespace: str, snapshot_context: str = FBC_SNAPSHOT_CONTEXT_OVERRIDE
+) -> str:
+    """Dedupe partition per namespace and Snapshot context (override vs component)."""
     ns = (namespace or "").strip() or "default"
-    return f"{FBC_E2E_SYNC_CLUSTER_ID}:{ns}"
+    context = parse_fbc_snapshot_context(snapshot_context)
+    return f"{FBC_E2E_SYNC_CLUSTER_ID}:{ns}:{context}"
+
+
+def _migrate_legacy_override_state(
+    state: dict[str, Any], namespace: str, slices: list[str], context: str
+) -> None:
+    """Carry pre-context override dedupe records into the context-scoped key."""
+    if context != FBC_SNAPSHOT_CONTEXT_OVERRIDE:
+        return
+    ns = (namespace or "").strip() or "default"
+    scoped_id = fbc_e2e_sync_state_cluster_id(ns, context)
+    for slice_key in slices:
+        _app, component = FBC_E2E_SYNC_SLICES[slice_key]
+        legacy_key = f"{FBC_E2E_SYNC_CLUSTER_ID}:{ns}:{component}"
+        scoped_key = last_triggered_state_key(scoped_id, component)
+        if scoped_key not in state and legacy_key in state:
+            state[scoped_key] = state[legacy_key]
 
 
 def is_fbc_e2e_override_snapshot(snap_obj: dict[str, Any]) -> bool:
-    """True for override Snapshots created by ``--sync-fbc-e2e-snapshots`` (not FBC builds)."""
+    """True for manual Snapshots created by ``--sync-fbc-e2e-snapshots`` (not FBC builds)."""
     meta = snap_obj.get("metadata")
     if not isinstance(meta, dict):
         return False
@@ -44,6 +86,7 @@ FBC_E2E_SYNC_SLICES: dict[str, tuple[str, str]] = {
     "420": ("rhoai-fbc-fragment-ocp-420", "rhoai-fbc-fragment-ocp-420"),
     "421": ("rhoai-fbc-fragment-ocp-421", "rhoai-fbc-fragment-ocp-421"),
     "422": ("rhoai-fbc-fragment-ocp-422", "rhoai-fbc-fragment-ocp-422"),
+    "50": ("rhoai-fbc-fragment-ocp-50", "rhoai-fbc-fragment-ocp-50"),
 }
 
 DEFAULT_FBC_SYNC_SLICES = ("420", "421", "422")
@@ -78,7 +121,10 @@ def parse_fbc_sync_slices(raw: str) -> list[str]:
         if key not in out:
             out.append(key)
     if not out:
-        raise ValueError("--sync-fbc-slices must list at least one of 420, 421, 422")
+        raise ValueError(
+            "--sync-fbc-slices must list at least one of "
+            + ", ".join(sorted(FBC_E2E_SYNC_SLICES))
+        )
     return out
 
 
@@ -90,8 +136,11 @@ def plan_fbc_e2e_snapshot_sync(
     state: dict[str, Any],
     min_rhoai: str,
     force: bool,
+    snapshot_context: str = FBC_SNAPSHOT_CONTEXT_OVERRIDE,
 ) -> list[dict[str, Any]]:
     plans: list[dict[str, Any]] = []
+    context = parse_fbc_snapshot_context(snapshot_context)
+    _migrate_legacy_override_state(state, namespace, slices, context)
     for slice_key in slices:
         app, component = FBC_E2E_SYNC_SLICES[slice_key]
         _ts, image, snap_meta = resolver.latest_named_component_image_on_application(
@@ -115,7 +164,7 @@ def plan_fbc_e2e_snapshot_sync(
             )
             continue
         decision = decide_auto_trigger(
-            cluster_id=fbc_e2e_sync_state_cluster_id(namespace),
+            cluster_id=fbc_e2e_sync_state_cluster_id(namespace, context),
             fbc_component=component,
             fbc_image=image,
             min_rhoai=min_rhoai,
@@ -141,7 +190,7 @@ def plan_fbc_e2e_snapshot_sync(
     return plans
 
 
-def build_fbc_override_snapshot_json(
+def build_fbc_snapshot_json(
     *,
     namespace: str,
     application: str,
@@ -151,9 +200,23 @@ def build_fbc_override_snapshot_json(
     annotations: dict[str, str],
     git_url: str,
     git_revision: str,
+    snapshot_context: str = FBC_SNAPSHOT_CONTEXT_OVERRIDE,
 ) -> str:
-    base_labels = build_override_snapshot_labels(application=application, fbc_component=fbc_component)
-    base_labels.update(labels)
+    """Build a gated sync Snapshot for ``override`` or ``component_<name>`` ITS contexts.
+
+    ``component`` omits the override type label, so Integration Service derives
+    ``component_<fbc_component>`` from ``spec.components`` and matches in-tree EPHC ITS.
+    """
+    context = parse_fbc_snapshot_context(snapshot_context)
+    base_labels = dict(labels)
+    if context == FBC_SNAPSHOT_CONTEXT_OVERRIDE:
+        base_labels = build_override_snapshot_labels(
+            application=application, fbc_component=fbc_component
+        )
+        base_labels.update(labels)
+    else:
+        base_labels.setdefault(LABEL_KONFLUX_APPLICATION, application)
+        base_labels.setdefault(LABEL_KONFLUX_COMPONENT, fbc_component)
     doc = build_auto_trigger_snapshot_doc(
         namespace=namespace,
         application=application,
@@ -168,6 +231,30 @@ def build_fbc_override_snapshot_json(
     return json.dumps(doc)
 
 
+def build_fbc_override_snapshot_json(
+    *,
+    namespace: str,
+    application: str,
+    fbc_component: str,
+    fbc_image: str,
+    labels: dict[str, str],
+    annotations: dict[str, str],
+    git_url: str,
+    git_revision: str,
+) -> str:
+    return build_fbc_snapshot_json(
+        namespace=namespace,
+        application=application,
+        fbc_component=fbc_component,
+        fbc_image=fbc_image,
+        labels=labels,
+        annotations=annotations,
+        git_url=git_url,
+        git_revision=git_revision,
+        snapshot_context=FBC_SNAPSHOT_CONTEXT_OVERRIDE,
+    )
+
+
 def apply_fbc_e2e_sync_plans(
     *,
     namespace: str,
@@ -179,6 +266,7 @@ def apply_fbc_e2e_sync_plans(
     git_revision: str,
     create_snapshot,
     dry_run: bool,
+    snapshot_context: str = FBC_SNAPSHOT_CONTEXT_OVERRIDE,
 ) -> tuple[int, int]:
     """``create_snapshot`` is ``(namespace, json_body) -> snapshot_name``."""
     triggered = 0
@@ -193,7 +281,7 @@ def apply_fbc_e2e_sync_plans(
             print(f"SKIP ocp-{slice_key} ({app}): {plan.get('reason', '')}")
             continue
         image = str(plan.get("image", ""))
-        body = build_fbc_override_snapshot_json(
+        body = build_fbc_snapshot_json(
             namespace=namespace,
             application=app,
             fbc_component=component,
@@ -202,14 +290,17 @@ def apply_fbc_e2e_sync_plans(
             annotations=annotations,
             git_url=git_url,
             git_revision=git_revision,
+            snapshot_context=snapshot_context,
         )
         if dry_run:
-            print(f"DRY-RUN would create override Snapshot on {app} ({image[:48]}…)")
+            print(
+                f"DRY-RUN would create {snapshot_context} Snapshot on {app} ({image[:48]}…)"
+            )
             triggered += 1
             continue
         snap_name = create_snapshot(namespace, body)
         record_auto_trigger_success(
-            cluster_id=fbc_e2e_sync_state_cluster_id(namespace),
+            cluster_id=fbc_e2e_sync_state_cluster_id(namespace, snapshot_context),
             fbc_component=component,
             fbc_image=image,
             snapshot_name=snap_name,

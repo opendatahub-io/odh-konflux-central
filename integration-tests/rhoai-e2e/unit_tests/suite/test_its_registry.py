@@ -247,6 +247,9 @@ def test_resolve_ephc_fbc_slice_a_on_420_b_on_421() -> None:
     assert integration_test_scenario_default_konflux_app(_EPHC_OCP422_NAME) == (
         "rhoai-fbc-fragment-ocp-422"
     )
+    assert integration_test_scenario_default_konflux_app("e2e-ephc-ocp50-msrv-mrt-aip-ais") == (
+        "rhoai-fbc-fragment-ocp-50"
+    )
 
 
 def test_its_colocated_pipelinerun_shell_matches_prefix_param() -> None:

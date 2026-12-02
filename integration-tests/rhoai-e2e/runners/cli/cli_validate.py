@@ -428,22 +428,25 @@ def parse_cli_args(parser: CliArgumentParser, argv: list[str]) -> argparse.Names
     watch_on = args.watch is not None
     structural_tests_on = bool(getattr(args, "structural_tests", False))
     sync_fbc_on = bool(getattr(args, "sync_fbc_e2e_snapshots", False))
+    sync_context = (getattr(args, "sync_fbc_context", "") or "").strip()
     sync_aux = bool(
         getattr(args, "sync_fbc_dry_run", False)
         or getattr(args, "force_sync_fbc", False)
         or (getattr(args, "sync_fbc_slices", "") or "").strip()
+        or getattr(args, "sync_fbc_context", None) is not None
     )
     if sync_aux and not sync_fbc_on:
         raise AppError(
-            "--sync-fbc-slices, --force-sync-fbc, and --sync-fbc-dry-run "
+            "--sync-fbc-slices, --sync-fbc-context, --force-sync-fbc, and --sync-fbc-dry-run "
             "require --sync-fbc-e2e-snapshots.",
             2,
         )
     if sync_fbc_on:
-        from suite.fbc_e2e_snapshot_sync import parse_fbc_sync_slices
+        from suite.fbc_e2e_snapshot_sync import parse_fbc_snapshot_context, parse_fbc_sync_slices
 
         try:
             parse_fbc_sync_slices(getattr(args, "sync_fbc_slices", "") or "")
+            parse_fbc_snapshot_context(sync_context)
         except ValueError as exc:
             raise AppError(str(exc), 2) from exc
     if structural_tests_on and (

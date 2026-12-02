@@ -16,6 +16,7 @@ from suite.pipelinerun_naming import (
     is_rhoai_e2e_pipelinerun_name,
     its_profile_from_pipelinerun_template,
     its_profile_from_scenario_name,
+    ocp_segment_for_name,
     smoke_subset_count_suffix_for_name,
 )
 
@@ -236,6 +237,59 @@ class TestPipelinerunNaming(unittest.TestCase):
             tests_csv="bvt,smoke",
         )
         self.assertEqual(prefix, "e2e-its-ocp422-rhoai-3.5ea2-smoke-")
+
+    def test_ocp_segment_for_name(self) -> None:
+        self.assertEqual(ocp_segment_for_name("5.0"), "ocp50")
+        self.assertEqual(ocp_segment_for_name("4.20"), "ocp420")
+        self.assertEqual(ocp_segment_for_name("4.20.0"), "ocp420")
+        self.assertEqual(ocp_segment_for_name("5"), "ocp5")
+        self.assertEqual(ocp_segment_for_name("ocp5.0"), "ocp50")
+        self.assertEqual(ocp_segment_for_name(""), "")
+        self.assertEqual(ocp_segment_for_name("latest (default)"), "")
+
+    def test_ephc_ocp5_prefix(self) -> None:
+        prefix = build_rhoai_e2e_generate_prefix(
+            product="rhoai",
+            cluster_source="EPHC",
+            target_type="ephc",
+            tests_csv="bvt,smoke",
+            run_owner="nmanos",
+            ocp_version="5.0",
+        )
+        self.assertEqual(prefix, "e2e-cli-nmanos-ephc-ocp50-rhoai-smoke-")
+
+    def test_ephc_ocp420_with_rhoai_version(self) -> None:
+        prefix = build_rhoai_e2e_generate_prefix(
+            product="rhoai",
+            version="3.5-ea.2",
+            cluster_source="EPHC",
+            target_type="ephc",
+            tests_csv="bvt,smoke",
+            components_csv="maas_billing",
+            run_owner="nmanos",
+            ocp_version="4.20",
+        )
+        self.assertEqual(
+            prefix,
+            "e2e-cli-nmanos-ephc-ocp420-rhoai-3.5ea2-smoke-maas-billing-",
+        )
+
+    def test_its_profile_skips_duplicate_ocp_segment(self) -> None:
+        prefix = build_rhoai_e2e_its_generate_prefix(
+            its_profile="ocp422",
+            version="3.5-ea.2",
+            tests_csv="bvt,smoke",
+            ocp_version="4.22",
+        )
+        self.assertEqual(prefix, "e2e-its-ocp422-rhoai-3.5ea2-smoke-")
+
+    def test_its_shared_wrapper_adds_ocp_segment(self) -> None:
+        prefix = build_rhoai_e2e_its_generate_prefix(
+            its_profile="",
+            tests_csv="bvt,smoke",
+            ocp_version="5.0",
+        )
+        self.assertEqual(prefix, "e2e-ocp50-rhoai-smoke-")
 
     def test_overflow_drops_version_before_cluster(self) -> None:
         prefix = build_rhoai_e2e_generate_prefix(

@@ -312,6 +312,23 @@ def cluster_segment_for_name(
     return ""
 
 
+_OCP_NAME_VERSION_RE = re.compile(r"^(?:ocp[-_]?)?(\d+)(?:\.(\d+))?")
+
+
+def ocp_segment_for_name(ocp_version: str) -> str:
+    """Compact OCP target for names: ``5.0`` → ``ocp50``, ``4.20`` → ``ocp420``."""
+    text = (ocp_version or "").strip().lower()
+    if version_placeholder(text):
+        return ""
+    match = _OCP_NAME_VERSION_RE.match(text)
+    if not match:
+        return ""
+    major, minor = match.groups()
+    if not minor:
+        return f"ocp{int(major)}"
+    return f"ocp{int(major)}{int(minor)}"
+
+
 def user_segment_for_name(run_owner: str) -> str:
     return _sanitize_segment(run_owner, max_len=12)
 
@@ -371,14 +388,16 @@ def build_rhoai_e2e_generate_prefix(
     enabled_catalog_count: int = 0,
     run_owner: str = "",
     its_profile: str = "",
+    ocp_version: str = "",
 ) -> str:
     """
     Return a ``generateName`` prefix ending with ``-``.
 
-    CLI pattern: ``e2e-cli-{user}-{cluster?}-{product?}-{version?}-{gates}-{component?}-``
-    ITS pattern (``its_profile`` set): ``e2e-its-{profile}-{product?}-{version?}-{gates}-{component?}-``
+    CLI pattern: ``e2e-cli-{user}-{cluster?}-{ocp?}-{product?}-{version?}-{gates}-{component?}-``
+    ITS pattern (``its_profile`` set): ``e2e-its-{profile}-{ocp?}-{product?}-{version?}-{gates}-{component?}-``
 
-    ``existing`` product is omitted; unknown version/cluster segments are dropped.
+    ``existing`` product is omitted; unknown version/cluster/OCP segments are dropped.
+    The OCP token (``ocp50`` for ``5.0``) is omitted when already implied by the ITS profile.
     A component token is added only when ``components_csv`` is a single id (not ``all``).
     When smoke selects 2..N-1 enabled catalog ids, the gates segment includes ``smoke-{N}c`` (e.g. ``smoke-3c``).
     Cluster (and middle/tail) tokens that repeat user, product, gates, component, or ``e2e`` are
@@ -411,6 +430,7 @@ def build_rhoai_e2e_generate_prefix(
         cluster_label=cluster_label,
         target_type=target_type,
     )
+    ocp_seg = ocp_segment_for_name(ocp_version)
     if cluster_seg and not its_profile_seg:
         cluster_seg = _trim_cluster_segment_duplicates(
             cluster_seg,
@@ -419,7 +439,8 @@ def build_rhoai_e2e_generate_prefix(
                 product_seg=product_seg,
                 gates_seg=sanitized_gates_seg,
                 component_seg=component_seg,
-            ),
+            )
+            | ({ocp_seg} if ocp_seg else set()),
         )
 
     head: list[str] = [_E2E_PLR_PREFIX]
@@ -429,6 +450,8 @@ def build_rhoai_e2e_generate_prefix(
         head.append(f"cli-{user_seg}")
     if cluster_seg and not its_profile_seg:
         head.append(cluster_seg)
+    if ocp_seg and not _token_redundant_in_prefix(ocp_seg, _prefix_token_set(*head)):
+        head.append(ocp_seg)
 
     tail_candidates: list[str] = []
     if sanitized_gates_seg:
@@ -463,12 +486,14 @@ def build_rhoai_e2e_its_generate_prefix(
     tests_csv: str = "",
     components_csv: str = "",
     enabled_catalog_count: int = 0,
+    ocp_version: str = "",
 ) -> str:
     """
     Integration Service ``generateName`` prefix (no ``cli-{user}`` or per-run cluster token).
 
     ``its_profile`` must be supplied by the caller (ITS manifest / pipelinerun wrapper path).
-    Example: ``e2e-its-ocp422-rhoai-3.5ea2-smoke-``.
+    Example: ``e2e-its-ocp422-rhoai-3.5ea2-smoke-``; ``ocp_version`` is skipped when the
+    profile already carries the same token.
     """
     return build_rhoai_e2e_generate_prefix(
         its_profile=its_profile,
@@ -478,6 +503,7 @@ def build_rhoai_e2e_its_generate_prefix(
         components_csv=components_csv,
         enabled_catalog_count=enabled_catalog_count,
         run_owner="",
+        ocp_version=ocp_version,
     )
 
 
@@ -494,6 +520,7 @@ def build_its_generate_prefix_for_snapshot(
     components_csv: str = "",
     enabled_catalog_count: int = 0,
     rhoai_version_param: str = "",
+    ocp_version: str = "",
 ) -> str:
     """
     ITS prefix with catalog version resolved from Konflux Snapshot metadata (webhook / IS hook).
@@ -512,6 +539,10 @@ def build_its_generate_prefix_for_snapshot(
             "annotations": dict(snapshot_annotations or {}),
         },
     )
+    if not (ocp_version or "").strip():
+        from suite.its_trigger_params import ocp_version_from_rhoai_fbc_name
+
+        ocp_version = ocp_version_from_rhoai_fbc_name(fbc_component_name)
     return build_rhoai_e2e_its_generate_prefix(
         its_profile=its_profile,
         product=product,
@@ -519,6 +550,7 @@ def build_its_generate_prefix_for_snapshot(
         tests_csv=tests_csv,
         components_csv=components_csv,
         enabled_catalog_count=enabled_catalog_count,
+        ocp_version=ocp_version,
     )
 
 
