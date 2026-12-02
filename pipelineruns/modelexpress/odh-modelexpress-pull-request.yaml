@@ -34,6 +34,8 @@ spec:
     - 'odh-pr-{{revision}}'
   - name: pipeline-type
     value: pull-request
+  - name: fips-check-enabled
+    value: "true"
   - name: hermetic
     value: "true"
   - name: prefetch-input
