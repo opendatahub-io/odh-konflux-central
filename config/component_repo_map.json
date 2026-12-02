@@ -263,6 +263,9 @@
     "odh-spark-operator-module-ci": "opendatahub/odh-spark-operator-module",
     "spark-operator-ci": "opendatahub/spark-operator"
   },
+  "synthetic-e2e": {
+    "odh-synthetic-e2e-ci": "opendatahub/odh-synthetic-e2e"
+  },
   "trainer": {
     "odh-trainer-operator-ci": "opendatahub/odh-trainer-operator",
     "trainer-ci": "opendatahub/trainer"
