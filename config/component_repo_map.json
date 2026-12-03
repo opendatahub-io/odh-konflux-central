@@ -20,6 +20,9 @@
     "ai-gateway-payload-processing-e2e-ci": "opendatahub/ai-gateway-payload-processing-e2e",
     "odh-ai-gateway-payload-processing-ci": "opendatahub/odh-ai-gateway-payload-processing"
   },
+  "ai-metering-service": {
+    "odh-ai-metering-service-ci": "opendatahub/odh-ai-metering-service"
+  },
   "argo-workflows": {
     "odh-data-science-pipelines-argo-argoexec-ci": "opendatahub/ds-pipelines-argo-argoexec",
     "odh-data-science-pipelines-argo-workflowcontroller-ci": "opendatahub/ds-pipelines-argo-workflowcontroller"
