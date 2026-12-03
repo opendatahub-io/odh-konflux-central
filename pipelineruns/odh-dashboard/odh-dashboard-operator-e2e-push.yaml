@@ -8,8 +8,16 @@ metadata:
     build.appstudio.redhat.com/target_branch: '{{target_branch}}'
     pipelinesascode.tekton.dev/cancel-in-progress: "false"
     pipelinesascode.tekton.dev/max-keep-runs: "3"
-    pipelinesascode.tekton.dev/on-cel-expression: event == "push" && target_branch
-      == "$$TARGET_BRANCH$$"
+    pipelinesascode.tekton.dev/on-cel-expression: |
+      event == "push"
+      && target_branch == "$$TARGET_BRANCH$$"
+      && ( "dashboard-operator/test/e2e/**".pathChanged()
+            || "dashboard-operator/api/**".pathChanged()
+            || "dashboard-operator/go.mod".pathChanged()
+            || "dashboard-operator/go.sum".pathChanged()
+            || "dashboard-operator/Dockerfile.e2e".pathChanged()
+            || "dashboard-operator/Dockerfile.e2e.dockerignore".pathChanged()
+            || ".tekton/odh-dashboard-operator-e2e-push.yaml".pathChanged() )
   creationTimestamp: null
   labels:
     appstudio.openshift.io/application: opendatahub-builds
