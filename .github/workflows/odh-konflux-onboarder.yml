@@ -93,6 +93,7 @@ on:
           - opendatahub-db-operator
           - kv-cache-evictor
           - synthetic-e2e
+          - ai-metering-service
       pr_target_branch:
         description: 'Target branch for the PR (e.g. main)'
         required: true
