@@ -797,12 +797,26 @@ spec:
             *) ARCH="amd64" ;;
           esac
           IMAGE_WITHOUT_TAG=$(echo "${IMAGE_URL}" | sed 's/\(.*\):.*/\1/')
-          PLATFORM_DIGEST=$(skopeo inspect --raw "docker://${IMAGE_WITHOUT_TAG}@${IMAGE_DIGEST}" | jq -r ".manifests[] | select(.platform.architecture == \"${ARCH}\") | .digest")
-          if [ -z "${PLATFORM_DIGEST}" ]; then
-            echo "Could not find digest for architecture ${ARCH} in ${IMAGE_URL}@${IMAGE_DIGEST}"
-            exit 1
+          IMAGE_REF="docker://${IMAGE_WITHOUT_TAG}@${IMAGE_DIGEST}"
+          RAW_MANIFEST=$(skopeo inspect --raw "${IMAGE_REF}")
+          if printf '%s' "${RAW_MANIFEST}" | jq -e '.manifests | type == "array"' >/dev/null; then
+            PLATFORM_DIGEST=$(printf '%s' "${RAW_MANIFEST}" | jq -r --arg arch "${ARCH}" '.manifests[] | select(.platform.architecture == $arch) | .digest')
+            if [ -z "${PLATFORM_DIGEST}" ]; then
+              echo "Could not find digest for architecture ${ARCH} in ${IMAGE_URL}@${IMAGE_DIGEST}"
+              exit 1
+            fi
+            SCAN_DIGEST="${PLATFORM_DIGEST}"
+          else
+            SINGLE_ARCH=$(skopeo inspect --format '{{.Architecture}}' "${IMAGE_REF}")
+            # Require a single-manifest image to match this matrix entry; otherwise
+            # the same image could be reported as scanned for the wrong platform.
+            if [ "${SINGLE_ARCH}" != "${ARCH}" ]; then
+              echo "Single-manifest image architecture ${SINGLE_ARCH} does not match requested architecture ${ARCH} in ${IMAGE_URL}@${IMAGE_DIGEST}"
+              exit 1
+            fi
+            SCAN_DIGEST="${IMAGE_DIGEST}"
           fi
-          printf '%s' "${IMAGE_WITHOUT_TAG}@${PLATFORM_DIGEST}" > /tekton/home/unique_related_images.txt
+          printf '%s' "${IMAGE_WITHOUT_TAG}@${SCAN_DIGEST}" > /tekton/home/unique_related_images.txt
       - name: run-fips-check
         computeResources:
           requests:
