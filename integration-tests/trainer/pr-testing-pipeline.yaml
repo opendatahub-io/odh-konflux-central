@@ -14,8 +14,8 @@ spec:
   pipelineSpec:
     description: |
       An integration test which provisions an ephemeral Hypershift cluster, deploys the Kubeflow
-      Trainer from a Konflux snapshot and runs the upstream Trainer e2e and selected
-      distributed-workloads smoke tests against it.
+      Trainer from a Konflux snapshot and runs the upstream Trainer e2e tests and the in-repo
+      tiered Trainer e2e suites against it.
     params:
       - description: Snapshot of the application
         name: SNAPSHOT
