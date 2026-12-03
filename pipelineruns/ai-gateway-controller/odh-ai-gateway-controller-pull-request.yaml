@@ -25,9 +25,9 @@ spec:
   - name: output-image
     value: quay.io/opendatahub/odh-ai-gateway-controller:$$OUTPUT_IMAGE_TAG$$
   - name: dockerfile
-    value: Dockerfile
+    value: ai-gateway-controller/Dockerfile
   - name: path-context
-    value: .
+    value: ai-gateway-controller
   #add these additional params
   - name: additional-tags
     value:
