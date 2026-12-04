@@ -187,7 +187,10 @@ spec:
 
                 echo "SNAPSHOT=${SNAPSHOT}"
 
-                # Extract operator image and git info from the Konflux snapshot
+                # Extract operator image and git info from the Konflux snapshot.
+                # Use the operator-controller component only — other kuberay-repo builds
+                # (e.g. odh-history-server-ci, odh-collector-ci) must not overwrite the image.
+                KUBERAY_OPERATOR_COMPONENT="odh-kuberay-operator-controller-ci"
                 KUBERAY_IMAGE=""
                 KUBERAY_GIT_COMMIT=""
                 KUBERAY_GIT_URL=""
@@ -198,13 +201,18 @@ spec:
                   GIT_COMMIT=$(echo "$row" | base64 -d | jq -r '.source.git.revision')
                   GIT_URL=$(echo "$row" | base64 -d | jq -r '.source.git.url')
 
-                  if echo "${GIT_URL}" | grep -q "kuberay"; then
+                  if [ "${COMPONENT_NAME}" = "${KUBERAY_OPERATOR_COMPONENT}" ]; then
                     KUBERAY_IMAGE="${IMAGE}"
                     KUBERAY_GIT_COMMIT="${GIT_COMMIT}"
                     KUBERAY_GIT_URL="${GIT_URL}"
                   fi
                   echo "${COMPONENT_NAME} IMAGE: ${IMAGE} GIT_COMMIT: ${GIT_COMMIT}"
                 done < <(echo "$SNAPSHOT" | jq -r '.components[] | @base64')
+
+                if [ -z "${KUBERAY_IMAGE}" ]; then
+                  echo "ERROR: snapshot missing component ${KUBERAY_OPERATOR_COMPONENT}" >&2
+                  exit 1
+                fi
 
                 echo "KUBERAY_IMAGE: ${KUBERAY_IMAGE}"
                 echo "KUBERAY_GIT_URL: ${KUBERAY_GIT_URL}"
