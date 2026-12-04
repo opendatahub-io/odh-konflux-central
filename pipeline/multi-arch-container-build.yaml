@@ -841,7 +841,24 @@ spec:
           value: $(params.blocking)
         script: |
           echo "${TEST_OUTPUT}"
-          if echo "${TEST_OUTPUT}" | grep -qE '"result":"(FAILURE|ERROR)"'; then
+          # The pinned StepAction can exit a background worker before recording
+          # a scan result. This pipeline sends one image per matrix task, so a
+          # SUCCESS/WARNING with zero recorded outcomes means no image was scanned.
+          if ! echo "${TEST_OUTPUT}" | grep -qE '"result"[[:space:]]*:[[:space:]]*"(SUCCESS|WARNING|FAILURE|ERROR)"'; then
+            if [ "${BLOCKING}" = "true" ]; then
+              echo "FIPS check returned no result and blocking is enabled"
+              exit 1
+            fi
+            echo "FIPS check returned no result but blocking is not enabled, continuing"
+          elif echo "${TEST_OUTPUT}" | grep -qE '"result"[[:space:]]*:[[:space:]]*"(SUCCESS|WARNING)"' && \
+              ! echo "${TEST_OUTPUT}" | grep -qE '"(successes|warnings)"[[:space:]]*:[[:space:]]*[1-9][0-9]*'; then
+            if [ "${BLOCKING}" = "true" ]; then
+              echo "FIPS check reported success without a scan result and blocking is enabled"
+              exit 1
+            fi
+            echo "FIPS check reported success without a scan result but blocking is not enabled, continuing"
+          fi
+          if echo "${TEST_OUTPUT}" | grep -qE '"result"[[:space:]]*:[[:space:]]*"(FAILURE|ERROR)"'; then
             if [ "${BLOCKING}" = "true" ]; then
               echo "FIPS check failed and blocking is enabled"
               exit 1
