@@ -246,6 +246,7 @@ spec:
               cd /workspace/source
               git checkout "${source_branch}"
           - name: e2e-maas
+            onError: continue
             image: quay.io/rhoai/rhoai-task-toolset:maas
             env:
               - name: KUBECONFIG
@@ -303,6 +304,7 @@ spec:
 
               echo "success" > "$STATUS_FILE"
           - name: tls-pqc-scan
+            onError: continue
             image: quay.io/rhoai/rhoai-task-toolset:maas
             env:
               - name: KUBECONFIG
@@ -324,7 +326,12 @@ spec:
               set -euxo pipefail
 
               STATUS_FILE="/test-status/deploy-and-e2e-status"
-              echo "failed" > "$STATUS_FILE"
+              TLS_SCAN_STATUS="/test-status/tls-scan-status"
+              if [ "$(cat "${STATUS_FILE}" 2>/dev/null || echo failed)" != "success" ]; then
+                echo "ℹ️ smoke e2e failed; skipping TLS/PQC scan"
+                echo "skipped" > "${TLS_SCAN_STATUS}"
+                exit 0
+              fi
 
               TLS_SCAN_OUT="${ARTIFACT_DIR}/tls-scanner"
               mkdir -p "${TLS_SCAN_OUT}"
@@ -342,7 +349,6 @@ spec:
                 sleep 5
               done
               if [ "${CLONE_OK}" -ne 1 ]; then
-                echo "failed" > "$STATUS_FILE"
                 exit 1
               fi
 
@@ -352,7 +358,6 @@ spec:
                 if ! python3 -m tls_scanner.deploy --help 2>&1 | grep -q -- '--component-filter'; then
                   echo "ERROR: tls-scan-component-filter is set but tls_scanner.deploy lacks --component-filter." >&2
                   echo "Need opendatahub-io/tls-scanner main with deploy --component-filter." >&2
-                  echo "failed" > "$STATUS_FILE"
                   exit 2
                 fi
               fi
@@ -379,11 +384,10 @@ spec:
                 cp "${TLS_SCAN_OUT}/junit_tls_scan.xml" "${ARTIFACT_DIR}/junit_tls_scan.xml"
               fi
               if [ "${TLS_EXIT}" -ne 0 ]; then
-                echo "failed" > "$STATUS_FILE"
                 exit "${TLS_EXIT}"
               fi
 
-              echo "success" > "$STATUS_FILE"
+              echo "success" > "${TLS_SCAN_STATUS}"
           - name: must-gather
             onError: continue
             image: quay.io/rhoai/rhoai-task-toolset:maas
@@ -506,11 +510,18 @@ spec:
                 mountPath: /test-status
             script: |
               STATUS_FILE="/test-status/deploy-and-e2e-status"
-              if ! [ -f "$STATUS_FILE" ] || [ "$(cat "$STATUS_FILE")" != "success" ]; then
-                echo "❌ Failing pipeline because deploy-and-e2e step failed"
+              TLS_SCAN_STATUS="/test-status/tls-scan-status"
+              E2E_STATUS=$(cat "${STATUS_FILE}" 2>/dev/null || echo "failed")
+              TLS_STATUS=$(cat "${TLS_SCAN_STATUS}" 2>/dev/null || echo "missing")
+              if [ "${E2E_STATUS}" != "success" ]; then
+                echo "❌ Failing pipeline because smoke e2e failed (deploy-and-e2e-status=${E2E_STATUS})"
                 exit 1
               fi
-              echo "✅ deploy-and-e2e step succeeded (smoke + TLS PQC)"
+              if [ "${TLS_STATUS}" != "success" ]; then
+                echo "❌ Failing pipeline because TLS PQC scan did not succeed (tls-scan-status=${TLS_STATUS})"
+                exit 1
+              fi
+              echo "✅ deploy-and-e2e smoke and TLS PQC scan succeeded"
 
   finally:
   - name: push-ci-artifacts-and-update-pr
