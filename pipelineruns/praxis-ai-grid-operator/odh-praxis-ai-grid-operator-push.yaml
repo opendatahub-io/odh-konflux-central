@@ -29,6 +29,8 @@ spec:
     value: deploy/operator/Dockerfile.konflux
   - name: path-context
     value: .
+  - name: fips-check-enabled
+    value: "true"
   pipelineRef:
     resolver: git
     params:
