@@ -333,6 +333,8 @@ spec:
                 exit 0
               fi
 
+              echo "failed" > "${TLS_SCAN_STATUS}"
+
               TLS_SCAN_OUT="${ARTIFACT_DIR}/tls-scanner"
               mkdir -p "${TLS_SCAN_OUT}"
 
