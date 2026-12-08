@@ -48,6 +48,7 @@
     "odh-data-science-pipelines-operator-controller-ci": "opendatahub/data-science-pipelines-operator"
   },
   "distributed-workloads": {
+    "odh-ray-image-tests-ci": "opendatahub/odh-ray-image-tests",
     "odh-th-torch-cpu-py312-ci": "opendatahub/odh-th-torch-cpu-py312",
     "odh-th-torch-cuda-py312-ci": "opendatahub/odh-th-torch-cuda-py312",
     "odh-th-torch-rocm-py312-ci": "opendatahub/odh-th-torch-rocm-py312"
