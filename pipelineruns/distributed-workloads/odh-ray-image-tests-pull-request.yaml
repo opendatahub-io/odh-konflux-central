@@ -27,7 +27,7 @@ spec:
   - name: dockerfile
     value: Dockerfile
   - name: path-context
-    value: ./images/runtime/ray/cuda/2.58.0-py312-cu128
+    value: ./images/runtime/ray/cuda/2.60.0-py312-cu128
   #add these additional params
   - name: additional-tags
     value:
