@@ -815,8 +815,6 @@ metadata:
   name: odh-workbench-jupyter-minimal-cpu-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-minimal-cpu-py311-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-minimal-cpu-py311-ubi9
   source:
@@ -836,8 +834,6 @@ metadata:
   name: odh-workbench-jupyter-minimal-cuda-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-minimal-cuda-py311-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-minimal-cuda-py311-ubi9
   source:
@@ -857,8 +853,6 @@ metadata:
   name: odh-workbench-jupyter-minimal-rocm-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-minimal-rocm-py311-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-minimal-rocm-py311-ubi9
   source:
@@ -878,8 +872,6 @@ metadata:
   name: odh-workbench-jupyter-datascience-cpu-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-datascience-cpu-py311-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-datascience-cpu-py311-ubi9
   source:
@@ -899,8 +891,6 @@ metadata:
   name: odh-workbench-jupyter-pytorch-cuda-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-pytorch-cuda-py311-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-pytorch-cuda-py311-ubi9
   source:
@@ -920,8 +910,6 @@ metadata:
   name: odh-workbench-jupyter-pytorch-rocm-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-pytorch-rocm-py311-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-pytorch-rocm-py311-ubi9
   source:
@@ -941,8 +929,6 @@ metadata:
   name: odh-workbench-jupyter-tensorflow-cuda-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-tensorflow-cuda-py311-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-tensorflow-cuda-py311-ubi9
   source:
@@ -962,8 +948,6 @@ metadata:
   name: odh-workbench-jupyter-tensorflow-rocm-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-tensorflow-rocm-py311-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-tensorflow-rocm-py311-ubi9
   source:
@@ -983,8 +967,6 @@ metadata:
   name: odh-workbench-jupyter-trustyai-cpu-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-trustyai-cpu-py311-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-trustyai-cpu-py311-ubi9
   source:
@@ -1004,8 +986,6 @@ metadata:
   name: odh-pipeline-runtime-datascience-cpu-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-datascience-cpu-py311-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-datascience-cpu-py311-ubi9
   source:
@@ -1025,8 +1005,6 @@ metadata:
   name: odh-pipeline-runtime-minimal-cpu-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-minimal-cpu-py311-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-minimal-cpu-py311-ubi9
   source:
@@ -1046,8 +1024,6 @@ metadata:
   name: odh-pipeline-runtime-pytorch-cuda-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-pytorch-cuda-py311-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-pytorch-cuda-py311-ubi9
   source:
@@ -1067,8 +1043,6 @@ metadata:
   name: odh-pipeline-runtime-pytorch-rocm-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-pytorch-rocm-py311-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-pytorch-rocm-py311-ubi9
   source:
@@ -1088,8 +1062,6 @@ metadata:
   name: odh-pipeline-runtime-tensorflow-cuda-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-tensorflow-cuda-py311-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-tensorflow-cuda-py311-ubi9
   source:
@@ -1109,8 +1081,6 @@ metadata:
   name: odh-pipeline-runtime-tensorflow-rocm-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-tensorflow-rocm-py311-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-tensorflow-rocm-py311-ubi9
   source:
@@ -1130,8 +1100,6 @@ metadata:
   name: odh-workbench-codeserver-datascience-cpu-py311-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-codeserver-datascience-cpu-py311-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-codeserver-datascience-cpu-py311-ubi9
   source:
@@ -1151,8 +1119,6 @@ metadata:
   name: odh-workbench-rstudio-minimal-cpu-py311-c9s
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-rstudio-minimal-cpu-py311-c9s
   containerImage: quay.io/opendatahub/odh-workbench-rstudio-minimal-cpu-py311-c9s
   source:
@@ -1172,8 +1138,6 @@ metadata:
   name: odh-workbench-rstudio-minimal-cuda-py311-c9s
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-rstudio-minimal-cuda-py311-c9s
   containerImage: quay.io/opendatahub/odh-workbench-rstudio-minimal-cuda-py311-c9s
   source:
@@ -1193,8 +1157,6 @@ metadata:
   name: odh-workbench-jupyter-minimal-cpu-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-minimal-cpu-py312-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-minimal-cpu-py312-ubi9
   source:
@@ -1214,8 +1176,6 @@ metadata:
   name: odh-workbench-jupyter-minimal-cuda-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-minimal-cuda-py312-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-minimal-cuda-py312-ubi9
   source:
@@ -1235,8 +1195,6 @@ metadata:
   name: odh-workbench-jupyter-minimal-rocm-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-minimal-rocm-py312-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-minimal-rocm-py312-ubi9
   source:
@@ -1256,8 +1214,6 @@ metadata:
   name: odh-workbench-jupyter-datascience-cpu-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-datascience-cpu-py312-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-datascience-cpu-py312-ubi9
   source:
@@ -1277,8 +1233,6 @@ metadata:
   name: odh-workbench-jupyter-pytorch-cuda-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-pytorch-cuda-py312-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-pytorch-cuda-py312-ubi9
   source:
@@ -1298,8 +1252,6 @@ metadata:
   name: odh-workbench-jupyter-pytorch-rocm-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-pytorch-rocm-py312-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-pytorch-rocm-py312-ubi9
   source:
@@ -1319,8 +1271,6 @@ metadata:
   name: odh-workbench-jupyter-tensorflow-cuda-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-tensorflow-cuda-py312-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-tensorflow-cuda-py312-ubi9
   source:
@@ -1340,8 +1290,6 @@ metadata:
   name: odh-workbench-jupyter-trustyai-cpu-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-jupyter-trustyai-cpu-py312-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-jupyter-trustyai-cpu-py312-ubi9
   source:
@@ -1361,8 +1309,6 @@ metadata:
   name: odh-pipeline-runtime-datascience-cpu-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-datascience-cpu-py312-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-datascience-cpu-py312-ubi9
   source:
@@ -1382,8 +1328,6 @@ metadata:
   name: odh-pipeline-runtime-minimal-cpu-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-minimal-cpu-py312-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-minimal-cpu-py312-ubi9
   source:
@@ -1403,8 +1347,6 @@ metadata:
   name: odh-pipeline-runtime-pytorch-cuda-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-pytorch-cuda-py312-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-pytorch-cuda-py312-ubi9
   source:
@@ -1424,8 +1366,6 @@ metadata:
   name: odh-pipeline-runtime-pytorch-rocm-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-pytorch-rocm-py312-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-pytorch-rocm-py312-ubi9
   source:
@@ -1445,8 +1385,6 @@ metadata:
   name: odh-pipeline-runtime-tensorflow-cuda-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-tensorflow-cuda-py312-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-tensorflow-cuda-py312-ubi9
   source:
@@ -1466,8 +1404,6 @@ metadata:
   name: odh-pipeline-runtime-tensorflow-rocm-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-pipeline-runtime-tensorflow-rocm-py312-ubi9
   containerImage: quay.io/opendatahub/odh-pipeline-runtime-tensorflow-rocm-py312-ubi9
   source:
@@ -1487,8 +1423,6 @@ metadata:
   name: odh-workbench-codeserver-datascience-cpu-py312-ubi9
 spec:
   application: opendatahub-release
-  build-nudges-ref:
-    - nudge-only-notebooks
   componentName: odh-workbench-codeserver-datascience-cpu-py312-ubi9
   containerImage: quay.io/opendatahub/odh-workbench-codeserver-datascience-cpu-py312-ubi9
   source:
