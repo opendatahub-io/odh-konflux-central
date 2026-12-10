@@ -94,6 +94,7 @@ on:
           - kv-cache-evictor
           - synthetic-e2e
           - ai-metering-service
+          - training-service
       pr_target_branch:
         description: 'Target branch for the PR (e.g. main)'
         required: true
