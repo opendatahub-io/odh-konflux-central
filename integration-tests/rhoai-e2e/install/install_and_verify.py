@@ -36,6 +36,7 @@ MANUAL_INSTALL_PLAN_PATTERN = re.compile(r"installPlanApproval:\s*Manual\b")
 MANIFEST_CHANNEL_PATTERN = re.compile(r"^(\s*channel:\s*)\S+\s*$", re.MULTILINE)
 MANIFEST_STARTING_CSV_PATTERN = re.compile(r'^(\s*startingCSV:\s*)(""|\'\'|)\s*$', re.MULTILINE)
 OC_WAIT_NEEDLE = 'local namespace="${2:-default}"'
+OC_WAIT_REQUIRED_NAMESPACE_NEEDLE = 'local namespace="${2}"'
 RHOAI_IDMS_SOURCE = "registry.redhat.io/rhoai"
 RHOAI_IDMS_MIRROR = "quay.io/rhoai"
 # OLM OperatorGroup annotations (see operator-framework bundle_unpacker.go).
@@ -284,9 +285,13 @@ def patch_oc_wait_sh(operator_install_dir: Path, operator_namespace: str) -> Non
     path = operator_install_dir / "utils" / "oc_wait.sh"
     text = path.read_text(encoding="utf-8")
     replacement = f'local namespace="${{2:-{operator_namespace}}}"'
-    if OC_WAIT_NEEDLE not in text:
+    needle = next(
+        (candidate for candidate in (OC_WAIT_NEEDLE, OC_WAIT_REQUIRED_NAMESPACE_NEEDLE) if candidate in text),
+        None,
+    )
+    if needle is None:
         fail(f"❌ Expected snippet not found in {path}")
-    path.write_text(text.replace(OC_WAIT_NEEDLE, replacement, 1), encoding="utf-8")
+    path.write_text(text.replace(needle, replacement, 1), encoding="utf-8")
 
 
 def patch_oc_wait_install_plan_timeout(operator_install_dir: Path, *, retries: int = 240) -> None:

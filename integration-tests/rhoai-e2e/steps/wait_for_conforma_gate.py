@@ -15,6 +15,8 @@ from runners.report.pipeline_test_outputs import konflux_conforma_skip_test_outp
 from suite.conforma_gate import (
     CONFORMA_GATE_PASS,
     CONFORMA_GATE_SKIP,
+    ConformaGateDecision,
+    conforma_decision_from_snapshot_status,
     decide_conforma_gate_without_wait,
     poll_conforma_gate,
     resolve_snapshot_name,
@@ -195,11 +197,17 @@ def main() -> int:
 
     list_errors: list[str] = []
 
+    def _snapshot_conforma_status() -> ConformaGateDecision | None:
+        _labels, annotations = fetch_snapshot_metadata(snapshot_name, namespace)
+        return conforma_decision_from_snapshot_status(annotations)
+
     decision = poll_conforma_gate(
         snapshot_name=snapshot_name,
         list_runs=lambda snap: list_pipelineruns_for_snapshot(snap, namespace, error_out=list_errors),
         timeout_sec=timeout_sec,
         list_errors=list_errors,
+        snapshot_status_fn=_snapshot_conforma_status,
+        log_fn=lambda msg: print(msg, flush=True),
     )
 
     write_result(gate_path, decision.gate)

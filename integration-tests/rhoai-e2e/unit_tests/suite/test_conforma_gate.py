@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 
 from suite.conforma_gate import (
+    SNAPSHOT_TEST_STATUS_ANNOTATION,
     CONFORMA_GATE_PASS,
     CONFORMA_GATE_SKIP,
+    conforma_decision_from_snapshot_status,
     decide_conforma_gate_without_wait,
     evaluate_conforma_runs,
     is_enterprise_contract_pipelinerun,
@@ -184,6 +187,119 @@ class ConformaGateTest(unittest.TestCase):
         )
         self.assertEqual(decision.gate, CONFORMA_GATE_PASS)
         self.assertEqual(decision.reason, "conforma_passed")
+
+
+class SnapshotStatusAnnotationTest(unittest.TestCase):
+    def test_warn_pass_is_terminal_pass(self) -> None:
+        annotations = {
+            SNAPSHOT_TEST_STATUS_ANNOTATION: json.dumps(
+                [
+                    {
+                        "scenario": "conforma-fbc-rhoai-prod-ocp-420",
+                        "status": "BuildPLRInProgress",
+                        "details": "Integration test passed with warnings",
+                        "completionTime": "2026-12-09T15:57:26Z",
+                        "testPipelineRunName": "conforma-fbc-rhoai-prod-ocp-420-g2k9d",
+                    }
+                ]
+            )
+        }
+        decision = conforma_decision_from_snapshot_status(annotations)
+        self.assertIsNotNone(decision)
+        assert decision is not None
+        self.assertEqual(decision.gate, CONFORMA_GATE_PASS)
+        self.assertEqual(decision.reason, "conforma_passed_snapshot_status")
+        self.assertEqual(decision.conforma_runs, ("conforma-fbc-rhoai-prod-ocp-420-g2k9d",))
+
+    def test_testfail_is_skip(self) -> None:
+        annotations = {
+            SNAPSHOT_TEST_STATUS_ANNOTATION: json.dumps(
+                [
+                    {
+                        "scenario": "conforma-fbc-rhoai-prod-ocp-420",
+                        "status": "TestFail",
+                        "details": "Integration test failed",
+                        "completionTime": "2026-12-01T08:00:44Z",
+                    }
+                ]
+            )
+        }
+        decision = conforma_decision_from_snapshot_status(annotations)
+        self.assertIsNotNone(decision)
+        assert decision is not None
+        self.assertEqual(decision.gate, CONFORMA_GATE_SKIP)
+        self.assertEqual(decision.reason, "conforma_failed")
+        self.assertIn("conforma failed", decision.note)
+
+    def test_running_conforma_is_not_terminal(self) -> None:
+        annotations = {
+            SNAPSHOT_TEST_STATUS_ANNOTATION: json.dumps(
+                [{"scenario": "conforma-fbc-rhoai-prod-ocp-420", "status": "BuildPLRInProgress"}]
+            )
+        }
+        self.assertIsNone(conforma_decision_from_snapshot_status(annotations))
+
+    def test_missing_or_non_conforma_annotation(self) -> None:
+        self.assertIsNone(conforma_decision_from_snapshot_status({}))
+        self.assertIsNone(conforma_decision_from_snapshot_status(None))
+        non_conforma = {
+            SNAPSHOT_TEST_STATUS_ANNOTATION: json.dumps(
+                [{"scenario": "e2e-ephc-ocp420-wb-mr-msrv-mrt-maas", "status": "TestPass"}]
+            )
+        }
+        self.assertIsNone(conforma_decision_from_snapshot_status(non_conforma))
+
+    def test_malformed_annotation(self) -> None:
+        self.assertIsNone(
+            conforma_decision_from_snapshot_status({SNAPSHOT_TEST_STATUS_ANNOTATION: "not-json"})
+        )
+
+    def test_poll_uses_snapshot_status_when_pipelineruns_pruned(self) -> None:
+        annotations = {
+            SNAPSHOT_TEST_STATUS_ANNOTATION: json.dumps(
+                [
+                    {
+                        "scenario": "conforma-fbc-rhoai-prod-ocp-420",
+                        "status": "BuildPLRInProgress",
+                        "details": "Integration test passed with warnings",
+                        "completionTime": "2026-12-09T15:57:26Z",
+                        "testPipelineRunName": "conforma-fbc-rhoai-prod-ocp-420-g2k9d",
+                    }
+                ]
+            )
+        }
+        e2e_only = [{"metadata": {"name": "e2e-its-e2e-ephc-ocp420-wb-mr-msrv-mrt-maas-b7c2d", "labels": {}}}]
+        decision = poll_conforma_gate(
+            snapshot_name="rhoai-fbc-fragment-ocp-420-20261209-153111-000",
+            list_runs=lambda _snap: e2e_only,
+            timeout_sec=30,
+            sleep_fn=lambda _s: None,
+            snapshot_status_fn=lambda: conforma_decision_from_snapshot_status(annotations),
+        )
+        self.assertEqual(decision.gate, CONFORMA_GATE_PASS)
+        self.assertEqual(decision.reason, "conforma_passed_snapshot_status")
+
+    def test_poll_pipelinerun_failure_wins_over_snapshot_status(self) -> None:
+        annotations = {
+            SNAPSHOT_TEST_STATUS_ANNOTATION: json.dumps(
+                [
+                    {
+                        "scenario": "conforma-fbc-rhoai-prod-ocp-420",
+                        "status": "TestPass",
+                        "completionTime": "2026-12-09T15:57:26Z",
+                    }
+                ]
+            )
+        }
+        decision = poll_conforma_gate(
+            snapshot_name="snap-1",
+            list_runs=lambda _snap: [_pr("conforma-fbc-rhoai-prod-ocp-420-x", succeeded="False")],
+            timeout_sec=30,
+            sleep_fn=lambda _s: None,
+            snapshot_status_fn=lambda: conforma_decision_from_snapshot_status(annotations),
+        )
+        self.assertEqual(decision.gate, CONFORMA_GATE_SKIP)
+        self.assertEqual(decision.reason, "conforma_failed")
 
 
 class DecideConformaGateWithoutWaitTest(unittest.TestCase):
