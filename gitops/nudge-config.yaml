@@ -1,0 +1,208 @@
+---
+apiVersion: konflux-ci.dev/v1beta2
+kind: NudgeConfig
+metadata:
+  name: nudge-config
+  namespace: open-data-hub-tenant
+spec:
+  nudges:
+    - from:
+        component: odh-pipeline-runtime-datascience-cpu-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-datascience-cpu-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-datascience-cpu-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-minimal-cpu-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-minimal-cpu-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-minimal-cpu-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-pytorch-cuda-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-pytorch-cuda-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-pytorch-cuda-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-pytorch-rocm-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-pytorch-rocm-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-pytorch-rocm-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-tensorflow-cuda-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-tensorflow-cuda-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-tensorflow-cuda-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-tensorflow-rocm-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-tensorflow-rocm-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-pipeline-runtime-tensorflow-rocm-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-codeserver-datascience-cpu-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-codeserver-datascience-cpu-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-codeserver-datascience-cpu-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-datascience-cpu-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-datascience-cpu-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-datascience-cpu-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-minimal-cpu-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-minimal-cpu-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-minimal-cpu-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-minimal-cuda-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-minimal-cuda-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-minimal-cuda-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-minimal-rocm-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-minimal-rocm-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-minimal-rocm-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-pytorch-cuda-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-pytorch-cuda-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-pytorch-cuda-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-pytorch-rocm-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-pytorch-rocm-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-pytorch-rocm-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-tensorflow-cuda-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-tensorflow-cuda-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-tensorflow-cuda-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-tensorflow-rocm-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-trustyai-cpu-py311-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-trustyai-cpu-py312-ubi9
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-jupyter-trustyai-cpu-py312-ubi9-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-rstudio-minimal-cpu-py311-c9s
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-rstudio-minimal-cpu-py311-c9s-ci
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-rstudio-minimal-cuda-py311-c9s
+      to:
+        component: nudge-only-notebooks
+    - from:
+        component: odh-workbench-rstudio-minimal-cuda-py311-c9s-ci
+      to:
+        component: nudge-only-notebooks
