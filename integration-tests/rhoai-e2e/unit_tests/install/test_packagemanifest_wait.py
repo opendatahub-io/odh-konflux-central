@@ -68,6 +68,18 @@ class PackagemanifestWaitTest(unittest.TestCase):
             csv = iav.wait_packagemanifest_ready("rhods-operator", "rhoai-catalog-dev", "beta", 200)
         self.assertEqual(csv, "rhods-operator.3.5.0-ea.2")
 
+    def test_patch_oc_wait_sh_updates_default_namespace(self) -> None:
+        for namespace_line in ('local namespace="${2:-default}"', 'local namespace="${2}"'):
+            with self.subTest(namespace_line=namespace_line), tempfile.TemporaryDirectory() as tmp:
+                utils = Path(tmp) / "utils"
+                utils.mkdir()
+                oc_wait = utils / "oc_wait.sh"
+                oc_wait.write_text(f"oc_wait_for_csv() {{\n    {namespace_line}\n}}\n", encoding="utf-8")
+
+                iav.patch_oc_wait_sh(Path(tmp), "redhat-ods-operator")
+
+                self.assertIn('local namespace="${2:-redhat-ods-operator}"', oc_wait.read_text(encoding="utf-8"))
+
     def test_patch_oc_wait_csv_timeout(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             utils = Path(tmp) / "utils"
@@ -499,4 +511,3 @@ class BundleUnpackEphcDefaultsTest(unittest.TestCase):
             text = manifest.read_text(encoding="utf-8")
             self.assertIn('operatorframework.io/bundle-unpack-timeout: "45m"', text)
             self.assertIn('operatorframework.io/bundle-unpack-min-retry-interval: "3m"', text)
-
