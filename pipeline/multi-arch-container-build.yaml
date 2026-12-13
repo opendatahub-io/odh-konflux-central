@@ -308,6 +308,7 @@ spec:
             fi
           done
   - name: prefetch-dependencies
+    retries: 3
     params:
     - name: input
       value: $(params.prefetch-input)
