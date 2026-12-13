@@ -96,19 +96,20 @@ class PackagemanifestWaitTest(unittest.TestCase):
             self.assertIn("for i in {1..10};", text)
 
     def test_patch_oc_wait_install_plan_timeout(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            utils = Path(tmp) / "utils"
-            utils.mkdir()
-            oc_wait = utils / "oc_wait.sh"
-            oc_wait.write_text(
-                "oc_wait_for_ip() {\n  for i in {1..10}; do\n    echo wait\n  done\n"
-                "oc_wait_for_csv() {\n  for i in {1..10}; do\n    echo csv\n  done\n",
-                encoding="utf-8",
-            )
-            iav.patch_oc_wait_install_plan_timeout(Path(tmp), retries=90)
-            text = oc_wait.read_text(encoding="utf-8")
-            self.assertIn("for i in {1..90};", text)
-            self.assertIn("oc_wait_for_csv() {\n  for i in {1..10};", text)
+        for ip_loop in ("{1..10};", "{1..60};"):
+            with self.subTest(ip_loop=ip_loop), tempfile.TemporaryDirectory() as tmp:
+                utils = Path(tmp) / "utils"
+                utils.mkdir()
+                oc_wait = utils / "oc_wait.sh"
+                oc_wait.write_text(
+                    f"oc_wait_for_ip() {{\n  for i in {ip_loop} do\n    echo wait\n  done\n"
+                    "oc_wait_for_csv() {\n  for i in {1..10}; do\n    echo csv\n  done\n",
+                    encoding="utf-8",
+                )
+                iav.patch_oc_wait_install_plan_timeout(Path(tmp), retries=90)
+                text = oc_wait.read_text(encoding="utf-8")
+                self.assertIn("for i in {1..90};", text)
+                self.assertIn("oc_wait_for_csv() {\n  for i in {1..10};", text)
 
     def test_patch_manifest_install_plan_automatic(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

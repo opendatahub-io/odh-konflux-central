@@ -294,29 +294,31 @@ def patch_oc_wait_sh(operator_install_dir: Path, operator_namespace: str) -> Non
     path.write_text(text.replace(needle, replacement, 1), encoding="utf-8")
 
 
-def patch_oc_wait_install_plan_timeout(operator_install_dir: Path, *, retries: int = 240) -> None:
-    """Extend rhoai-e2e ``oc_wait_for_ip`` (default 10×10s) for FBC catalog bundle unpack."""
-    path = operator_install_dir / "utils" / "oc_wait.sh"
+_WAIT_LOOP_PATTERN = re.compile(r"for i in \{1\.\.\d+\};")
+
+
+def _extend_wait_loop(path: Path, function_marker: str, retries: int, label: str) -> None:
     text = path.read_text(encoding="utf-8")
-    old = "for i in {1..10};"
-    new = f"for i in {{1..{retries}}};"
-    if old not in text:
-        fail(f"❌ Expected installPlan wait loop not found in {path}")
-    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    if function_marker not in text:
+        fail(f"❌ Expected {label} not found in {path}")
+    head, rest = text.split(function_marker, 1)
+    match = _WAIT_LOOP_PATTERN.search(rest)
+    if match is None:
+        fail(f"❌ Expected {label} wait loop not found in {path}")
+    rest = f"for i in {{1..{retries}}};".join((rest[: match.start()], rest[match.end():]))
+    path.write_text(head + function_marker + rest, encoding="utf-8")
+
+
+def patch_oc_wait_install_plan_timeout(operator_install_dir: Path, *, retries: int = 240) -> None:
+    """Extend rhoai-e2e ``oc_wait_for_ip`` for FBC catalog bundle unpack."""
+    path = operator_install_dir / "utils" / "oc_wait.sh"
+    _extend_wait_loop(path, "oc_wait_for_ip() {", retries, "oc_wait_for_ip")
 
 
 def patch_oc_wait_csv_timeout(operator_install_dir: Path, *, retries: int = 120) -> None:
-    """Extend rhoai-e2e ``oc_wait_for_csv`` (default 60×10s) for HyperShift FBC installs."""
+    """Extend rhoai-e2e ``oc_wait_for_csv`` (HyperShift FBC installs)."""
     path = operator_install_dir / "utils" / "oc_wait.sh"
-    text = path.read_text(encoding="utf-8")
-    marker = "oc_wait_for_csv() {"
-    if marker not in text:
-        fail(f"❌ Expected oc_wait_for_csv not found in {path}")
-    head, rest = text.split(marker, 1)
-    old = "for i in {1..60};"
-    if old not in rest:
-        fail(f"❌ Expected CSV wait loop not found in {path}")
-    path.write_text(head + marker + rest.replace(old, f"for i in {{1..{retries}}};", 1), encoding="utf-8")
+    _extend_wait_loop(path, "oc_wait_for_csv() {", retries, "oc_wait_for_csv")
 
 
 def patch_manifest_namespace(manifest_path: Path, operator_namespace: str) -> None:
