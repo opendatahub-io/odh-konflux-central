@@ -276,6 +276,9 @@
     "odh-trainer-operator-ci": "opendatahub/odh-trainer-operator",
     "trainer-ci": "opendatahub/trainer"
   },
+  "training-service": {
+    "odh-training-service-operator-ci": "opendatahub/odh-training-service-operator"
+  },
   "trustyai-explainability": {
     "odh-trustyai-service-ci": "opendatahub/odh-trustyai-service"
   },
