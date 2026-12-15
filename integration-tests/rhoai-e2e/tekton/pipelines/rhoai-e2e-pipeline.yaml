@@ -277,6 +277,15 @@ spec:
       type: string
       default: "main"
 
+    - name: RHCL_OPERATOR_STARTING_CSV
+      description: |
+        Pin RHCL operator startingCSV (MaaS dep). Default rhcl-operator.v1.5.0:
+        newest CSV verified installable on fresh EPHC guests; olminstall main moved
+        to 1.5.1 on 2026-12-08 and that CSV stalls at Installing on fresh guests.
+        Set to "" to follow olminstall main manifest.
+      type: string
+      default: "rhcl-operator.v1.5.0"
+
     - name: OLMINSTALL_GITOPS_BRANCH
       description: |
         odh-gitops branch for setup-dependencies.sh (-b). Empty uses rhoai-e2e default (main).
@@ -1701,6 +1710,8 @@ spec:
           value: $(tasks.parse-pipeline-tests.results.COMPONENTS_CSV)
         - name: OLMINSTALL_GITOPS_BRANCH
           value: $(params.OLMINSTALL_GITOPS_BRANCH)
+        - name: RHCL_OPERATOR_STARTING_CSV
+          value: $(params.RHCL_OPERATOR_STARTING_CSV)
         - name: PRODUCT
           value: $(params.PRODUCT)
         - name: RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS
