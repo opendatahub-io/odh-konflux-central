@@ -121,9 +121,15 @@ class RhclDepsTest(unittest.TestCase):
                 target,
             )
         )
-        self.assertFalse(
+        self.assertTrue(
             mod._installplan_blocks_rhcl_pin(
                 ["rhcl-operator.v1.3.4", "authorino-operator.v0.17.0"],
+                target,
+            )
+        )
+        self.assertFalse(
+            mod._installplan_blocks_rhcl_pin(
+                [target, "authorino-operator.v0.17.0"],
                 target,
             )
         )
@@ -399,28 +405,18 @@ class RhclDepsTest(unittest.TestCase):
         self.assertEqual(post_install.call_count, 2)
         post_install.assert_any_call(fatal=False, timeout_sec=120)
 
-    @patch(
-        "install.rhcl_deps.pick_succeeded_csv_version",
-        return_value="1.3.4",
-    )
-    def test_rhcl_operators_ready_requires_target_csv_and_authorino(self, authorino) -> None:
+    def test_rhcl_operators_ready_requires_succeeded_rhcl_csv(self) -> None:
         target = mod._FALLBACK_RHCL_CSV
         with patch("install.rhcl_deps._subscription_current_csv", return_value=target):
             with patch("install.rhcl_deps._csv_phase", return_value="Succeeded"):
                 self.assertTrue(mod.rhcl_operators_ready(target))
-        authorino.assert_called_once()
 
-    @patch(
-        "install.rhcl_deps.pick_succeeded_csv_version",
-        return_value="1.4.0",
-    )
-    def test_rhcl_operators_ready_accepts_gitops_csv_when_functional(self, authorino) -> None:
-        gitops_csv = "rhcl-operator.v1.4.0"
+    def test_rhcl_operators_ready_accepts_gitops_csv_when_succeeded(self) -> None:
+        gitops_csv = "rhcl-operator.v1.6.0"
         target = mod._FALLBACK_RHCL_CSV
         with patch("install.rhcl_deps._subscription_current_csv", return_value=gitops_csv):
             with patch("install.rhcl_deps._csv_phase", return_value="Succeeded"):
                 self.assertTrue(mod.rhcl_operators_ready(target))
-        authorino.assert_called_once()
 
     @patch(
         "install.rhcl_deps.pick_succeeded_csv_version",

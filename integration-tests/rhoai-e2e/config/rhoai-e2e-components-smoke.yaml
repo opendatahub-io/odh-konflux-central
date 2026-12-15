@@ -786,6 +786,146 @@ components:
         tier1: 45m
 
   - component:
+      copyFromFramework: opendatahub-tests
+      copyOverrides: true
+      enablement:
+        enable: true
+        odh-stable: true
+        minRhoai: 3.6
+      merge:
+        metadata:
+          name: ai_gateway
+          konfluxRepoMapKeys:
+            - models-as-a-service
+        image:
+          args:
+            - --collect-must-gather
+            - -o junit_suite_name=ai_gateway
+            - tests/ai_gateway/models_as_a_service/
+        qualityGatesMap:
+          default:
+            smoke: "-m smoke"
+            tier1: "-m tier1"
+    konflux:
+      id: ai_gateway
+      description: >
+        AI Gateway (models-as-a-service) smoke tests via opendatahub-tests.
+      requiresMinimalDeps: true
+      setupDependenciesArgs: "-M"
+      requiresShiftLeftEnv: true
+      artifactPrefix: ai-gateway-smoke
+      minPassRateForSuccess: 0.9
+      componentTestTimeoutByGate:
+        smoke: 20m
+        tier1: 45m
+
+  - component:
+      enablement:
+        enable: true
+        odh-stable: false
+      merge:
+        metadata:
+          name: feast
+          konfluxRepoMapKeys:
+            - feast
+        qualityGatesMap:
+          default:
+            smoke: "FeatureStoreANDSmoke"
+            early-gate: "FeatureStoreANDSmoke"
+            tier1: "FeatureStoreANDSmoke"
+    konflux:
+      id: feast
+      description: >
+        Feast feature store smoke tests (ods-ci Robot; not a pytest suite).
+      artifactPrefix: feast-smoke
+      runner:
+        type: pending
+        pendingMessage: >-
+          feast smoke gates run via ods-ci Robot, not pytest; the Konflux runner for a non-pytest framework is not implemented yet, so this task records the gap (always fails) until it is added.
+      componentTestTimeoutByGate:
+        smoke: 15m
+        tier1: 45m
+
+  - component:
+      enablement:
+        enable: true
+        odh-stable: true
+        minRhoai: 3.5
+      merge:
+        metadata:
+          name: mcp-lifecycle-operator
+          konfluxRepoMapKeys:
+            - mcp-lifecycle-operator
+        qualityGatesMap:
+          default:
+            smoke: "-profile=smoke"
+            tier1: "-profile=tier1"
+    konflux:
+      id: mcp_lifecycle_operator
+      description: >
+        MCP Lifecycle Operator e2e smoke tests (golang ginkgo).
+      artifactPrefix: mcp-lifecycle-operator-smoke
+      runner:
+        type: pending
+        pendingMessage: >-
+          mcp-lifecycle-operator e2e is a golang ginkgo suite; the Konflux Go runner is not wired for this component yet, so this task records the gap (always fails) until it is added.
+      componentTestTimeoutByGate:
+        smoke: 15m
+        tier1: 45m
+
+  - component:
+      enablement:
+        enable: true
+        odh-stable: true
+        minRhoai: 3.6
+      merge:
+        metadata:
+          name: agent-ops
+        qualityGatesMap:
+          default:
+            smoke: "smoke"
+            tier1: "tier1"
+    konflux:
+      id: agent_ops
+      description: >
+        Agent Ops (openshell) smoke tests.
+      artifactPrefix: agent-ops-smoke
+      runner:
+        type: pending
+        pendingMessage: >-
+          agent-ops (openshell) e2e is a cargo/pytest suite on a dedicated runner image; Konflux support is not implemented yet, so this task records the gap (always fails) until it is added.
+      componentTestTimeoutByGate:
+        smoke: 15m
+        tier1: 45m
+
+  - component:
+      enablement:
+        enable: true
+        odh-stable: false
+        minRhoai: 3.7
+      merge:
+        metadata:
+          name: rhai-db-operator
+          konfluxRepoMapKeys:
+            - opendatahub-db-operator
+        qualityGatesMap:
+          default:
+            smoke: "-test.run=^TestHelmInstalledManagerReconcilesDatabaseService$"
+            tier1: "-test.run=^TestHelmInstalledManagerReconcilesDatabaseService$"
+    konflux:
+      id: rhai_db_operator
+      description: >
+        RHOAI DB operator smoke tests (golang; TestHelmInstalledManagerReconcilesDatabaseService).
+      artifactPrefix: rhai-db-operator-smoke
+      runner:
+        type: pending
+        pendingMessage: >-
+          rhai-db-operator e2e is a golang suite on a dedicated runner image; Konflux support is not implemented yet, so this task records the gap (always fails) until it is added.
+      componentTestTimeoutByGate:
+        smoke: 15m
+        tier1: 45m
+
+  - component:
       enablement:
         enable: true
         odh-stable: true

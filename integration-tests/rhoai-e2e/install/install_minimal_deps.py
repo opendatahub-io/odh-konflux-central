@@ -25,6 +25,8 @@ from install.dependency_operators import (
     authorino_deferred_to_component_prep,
     components_csv_requires_authorino,
     ensure_jobset_and_lws_operator_crs,
+    ensure_mariadb_operator,
+    ensure_servicemesh_operator,
     ensure_setup_dependency_namespaces_ready,
     existing_dependency_stack_ready,
     finalize_dependency_operators_after_setup_script,
@@ -235,6 +237,12 @@ def main() -> int:
     _ensure_pyyaml_for_catalog()
     extra = os.environ.get("SETUP_DEPENDENCIES_ARGS", "").strip()
     components_csv = os.environ.get("COMPONENTS_CSV", "").strip()
+    try:
+        ensure_servicemesh_operator()
+        ensure_mariadb_operator()
+    except RuntimeError as exc:
+        print(f"ERROR: dependency operator prerequisite install failed: {exc}", file=sys.stderr)
+        return 1
     try:
         _ensure_openshift_gateway_istio_stack(components_csv)
     except RuntimeError as exc:

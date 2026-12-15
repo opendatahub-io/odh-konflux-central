@@ -23,4 +23,9 @@ abbrev:
   spark_operator: sprk
   workbench_images: wbi
   codeflare_sdk: cf
+  ai_gateway: agw
+  feast: fst
+  mcp_lifecycle_operator: mcp
+  agent_ops: aops
+  rhai_db_operator: rdb
   platform: plat
