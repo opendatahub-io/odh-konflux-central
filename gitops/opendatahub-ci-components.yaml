@@ -394,7 +394,7 @@ metadata:
     build.appstudio.openshift.io/request: configure-pac-no-mr
     mintmaker.appstudio.redhat.com/disabled: true
     build.appstudio.openshift.io/pipeline: '{"name":"docker-build-multi-platform-oci-ta","bundle":"latest"}'
-  name: odh-model-registry-ci
+  name: odh-model-registry-job-async-upload-ci
 spec:
   application: opendatahub-builds
   componentName: odh-model-registry-job-async-upload-ci
@@ -413,6 +413,7 @@ metadata:
     build.appstudio.openshift.io/request: configure-pac-no-mr
     mintmaker.appstudio.redhat.com/disabled: true
     build.appstudio.openshift.io/pipeline: '{"name":"docker-build-multi-platform-oci-ta","bundle":"latest"}'
+    build.appstudio.openshift.io/nudge_renovate_config_map: odh-model-registry-operator-l3-nudging
   name: odh-model-registry-operator-ci
 spec:
   application: opendatahub-builds
@@ -1666,3 +1667,22 @@ spec:
       dockerfileUrl: Dockerfile.e2e
       revision: main
       url: https://github.com/opendatahub-io/ai-gateway-payload-processing.git
+---
+apiVersion: appstudio.redhat.com/v1alpha1
+kind: Component
+metadata:
+  annotations:
+    build.appstudio.openshift.io/request: configure-pac-no-mr
+    mintmaker.appstudio.redhat.com/disabled: "true"
+    build.appstudio.openshift.io/pipeline: '{"name":"docker-build-multi-platform-oci-ta","bundle":"latest"}'
+  name: odh-kube-rbac-proxy-ci
+spec:
+  application: opendatahub-builds
+  componentName: odh-kube-rbac-proxy-ci
+  containerImage: quay.io/opendatahub/odh-kube-rbac-proxy
+  source:
+    git:
+      context: ./
+      dockerfileUrl: Dockerfile.ocp
+      revision: master
+      url: https://github.com/opendatahub-io/kube-rbac-proxy
