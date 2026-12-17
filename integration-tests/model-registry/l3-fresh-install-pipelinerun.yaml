@@ -35,19 +35,19 @@ spec:
       default: odh-model-registry-operator-ci
     - name: module-config-dir
       type: string
-      default: l3
+      default: config/module
     - name: target-branch
       type: string
       default: stable
     - name: module-definition-path
       type: string
-      default: l3/module.yaml
+      default: config/module/module.yaml
     - name: module-fixture-path
       type: string
-      default: l3/instance.yaml
+      default: config/module/instance.yaml
     - name: related-images-template-path
       type: string
-      default: l3/related-images.yaml
+      default: config/module/related-images.yaml
     - name: nudge-file
       type: string
       default: release-nudge.yaml
