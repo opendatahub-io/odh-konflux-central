@@ -25,9 +25,9 @@ spec:
   - name: output-image
     value: quay.io/opendatahub/odh-training-service-operator:$$OUTPUT_IMAGE_TAG$$
   - name: dockerfile
-    value: Dockerfile
+    value: operator/Dockerfile
   - name: path-context
-    value: operator
+    value: .
   #add these additional params
   - name: additional-tags
     value:
