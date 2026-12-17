@@ -86,22 +86,22 @@ spec:
       - name: url
         value: https://github.com/opendatahub-io/odh-konflux-central.git
       - name: revision
-        value: "2ac10be8cba9de09794aafa10eb02aff2cd44a63"
+        value: "100929945ad2434a28fe5de6d78067f031092ea8"
       - name: pathInRepo
         value: integration-tests/model-registry/l3-fresh-install-pipelinerun.yaml
   params:
     - name: module-component
       value: "odh-model-registry-operator-ci"
     - name: module-config-dir
-      value: "l3"
+      value: "config/module"
     - name: target-branch
       value: "stable"
     - name: module-definition-path
-      value: "l3/module.yaml"
+      value: "config/module/module.yaml"
     - name: module-fixture-path
-      value: "l3/instance.yaml"
+      value: "config/module/instance.yaml"
     - name: related-images-template-path
-      value: "l3/related-images.yaml"
+      value: "config/module/related-images.yaml"
     - name: nudge-file
       value: "release-nudge.yaml"
     - name: module-namespace
