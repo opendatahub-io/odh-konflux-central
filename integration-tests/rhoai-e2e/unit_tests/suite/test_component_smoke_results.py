@@ -23,7 +23,7 @@ class ComponentSmokeResultsTest(unittest.TestCase):
         )
         self.assertEqual(ordered[-1], "platform")
         self.assertIn("workbenches", ordered)
-        self.assertLess(ordered.index("llama_stack"), ordered.index("platform"))
+        self.assertLess(ordered.index("trainer"), ordered.index("platform"))
 
     def test_write_flags_sets_only_selected_component_results(self) -> None:
         catalog = load_components_smoke_catalog(default_components_smoke_config_path())

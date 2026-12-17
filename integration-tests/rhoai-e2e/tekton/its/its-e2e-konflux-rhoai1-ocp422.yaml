@@ -75,7 +75,7 @@ spec:
     - name: TEST_GATES
       value: "bvt,smoke"
     - name: COMPONENTS
-      value: "workbenches,model_registry,model_server,model_runtime,maas_billing,ai_pipelines,kuberay,mlflow,ogx,ai_safety,ai_safety_evalhub,ai_safety_guardrails,ai_safety_lmeval,ai_safety_trustyai_operator,ai_safety_trustyai_service,llama_stack,dashboard_cypress,trainer,distributed_workloads,spark_operator,workbench_images,codeflare_sdk,platform"
+      value: "workbenches,model_registry,model_server,model_runtime,maas_billing,ai_pipelines,kuberay,mlflow,ogx,ai_safety_evalhub,ai_safety_guardrails,ai_safety_lmeval,ai_safety_trustyai_operator,ai_safety_trustyai_service,dashboard_cypress,trainer,spark_operator,workbench_images,codeflare_sdk,platform"
     - name: QUAY_PULL_SECRET_NAME
       value: "rhoai-external-quay-secret"
     - name: ROSA_HCP_KYVERNO_SECRET

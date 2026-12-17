@@ -352,43 +352,6 @@ components:
       enablement:
         enable: true
         odh-stable: true
-        maxRhoai: 3.4
-      merge:
-        metadata:
-          name: model-explainability
-          konfluxRepoMapKeys:
-            - trustyai-explainability
-            - trustyai-service-operator
-            - NeMo-Guardrails
-            - fms-guardrails-orchestrator
-            - guardrails-detectors
-            - guardrails-regex-detector
-            - lm-evaluation-harness
-        image:
-          args:
-            - -o junit_suite_name=ai_safety
-            - tests/ai_safety/
-        qualityGatesMap:
-          default:
-            smoke: "-m smoke"
-            tier1: "-m tier1"
-    konflux:
-      id: ai_safety
-      description: >
-        Monolithic AI Safety and TrustyAI smoke tests. Phased out for RHOAI 3.5+ in favor of
-        the granular ai_safety_* suites below.
-      pytestExtraArgs: "--tc use_unprivileged_client:False -k 'not evalhub_mcp and not evalhub_conversion'"
-      minPassRateForSuccess: 0.9
-      componentTestTimeoutByGate:
-        smoke: 10m
-        tier1: 45m
-
-  - component:
-      copyFromFramework: opendatahub-tests
-      copyOverrides: true
-      enablement:
-        enable: true
-        odh-stable: true
         minRhoai: 3.5
       merge:
         metadata:
@@ -543,40 +506,6 @@ components:
         tier1: 45m
 
   - component:
-      copyFromFramework: opendatahub-tests
-      copyOverrides: true
-      enablement:
-        enable: true
-        odh-stable: true
-        minRhoai: 2.25
-        maxRhoai: 3.4
-      merge:
-        metadata:
-          name: llama_stack
-          konfluxRepoMapKeys:
-            - llama-stack-k8s-operator
-            - llama-stack-provider-ragas
-            - llama-stack-provider-trustyai-garak
-        image:
-          args:
-            - -o junit_suite_name=llama_stack
-            - tests/llama_stack/
-        qualityGatesMap:
-          default:
-            smoke: "-m smoke"
-            tier1: "-m tier1"
-    konflux:
-      id: llama_stack
-      description: >
-        Llama Stack operator smoke tests. Requires opendatahub-tests 3.4+ where tests/llama_stack
-        is published; newer EA tags may omit it until republished.
-      opendatahubTestsImage: quay.io/opendatahub/opendatahub-tests:3.4
-      requiresShiftLeftEnv: true
-      minPassRateForSuccess: 0.9
-      componentTestTimeoutByGate:
-        smoke: 10m
-        tier1: 45m
-  - component:
       merge:
         metadata:
           name: dashboard-cypress
@@ -662,35 +591,6 @@ components:
         phaseCommands:
           smoke: "mkdir -p results && bash run-test.sh --format standard-verbose --junitfile results/xunit_report.xml --junitfile-testsuite-name short --junitfile-testcase-classname relative --junitfile-hide-skipped-tests --junitfile-project-name=trainer -- -timeout 60m ./trainer -args -testTier=Smoke"
           tier1: "mkdir -p results && bash run-test.sh --format standard-verbose --junitfile results/xunit_report.xml --junitfile-testsuite-name short --junitfile-testcase-classname relative --junitfile-hide-skipped-tests --junitfile-project-name=trainer -- -timeout 60m ./trainer -args -testTier=Tier1"
-      componentTestTimeoutByGate:
-        smoke: 15m
-        tier1: 45m
-
-  - component:
-      enablement:
-        enable: true
-        odh-stable: true
-        maxRhoai: 3.5
-      merge:
-        metadata:
-          name: distributed-workloads
-        qualityGatesMap:
-          default:
-            smoke: "-testTier=Smoke"
-            tier1: "-testTier=Tier1"
-    konflux:
-      id: distributed_workloads
-      description: >
-        KFTO distributed workloads smoke tests.
-      artifactPrefix: distributed-workloads-smoke
-      runner:
-        type: golang-test-tier
-        image: quay.io/opendatahub/distributed-workloads-tests:latest
-        workingDir: /distributed-workloads/tests
-        resultsDir: /distributed-workloads/tests/results
-        phaseCommands:
-          smoke: "mkdir -p results && bash run-test.sh --format standard-verbose --junitfile results/xunit_report.xml --junitfile-testsuite-name short --junitfile-testcase-classname relative -- -timeout 60m ./kfto -args -testTier=Smoke"
-          tier1: "mkdir -p results && bash run-test.sh --format standard-verbose --junitfile results/xunit_report.xml --junitfile-testsuite-name short --junitfile-testcase-classname relative --junitfile-hide-skipped-tests -- -timeout 60m ./kfto -args -testTier=Tier1"
       componentTestTimeoutByGate:
         smoke: 15m
         tier1: 45m

@@ -209,7 +209,7 @@ def test_resolve_ephc_fbc_slice_a_on_420_b_on_421() -> None:
     assert integration_test_scenario_application(path_b) == "rhoai-fbc-fragment-ocp-421"
     core_comps = set(its_manifest_param(path_core, "COMPONENTS").split(","))
     mlops_comps = set(its_manifest_param(path_mlop_tail, "COMPONENTS").split(","))
-    tail_comps = {"llama_stack", "distributed_workloads", "workbench_images"}
+    tail_comps = {"workbench_images"}
     assert core_comps == {
         "workbenches",
         "model_registry",
@@ -223,7 +223,6 @@ def test_resolve_ephc_fbc_slice_a_on_420_b_on_421() -> None:
         "kuberay",
         "mlflow",
         "ogx",
-        "ai_safety",
         "ai_safety_evalhub",
         "ai_safety_guardrails",
         "ai_safety_lmeval",
@@ -232,9 +231,12 @@ def test_resolve_ephc_fbc_slice_a_on_420_b_on_421() -> None:
         "trainer",
         "spark_operator",
         "codeflare_sdk",
-        "llama_stack",
-        "distributed_workloads",
         "workbench_images",
+        "ai_gateway",
+        "feast",
+        "mcp_lifecycle_operator",
+        "agent_ops",
+        "rhai_db_operator",
     }
     assert "dashboard_cypress" not in core_comps | mlops_comps
     assert its_manifest_param(path_b, "COMPONENTS") == "dashboard_cypress,platform"

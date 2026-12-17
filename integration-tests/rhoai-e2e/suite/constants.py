@@ -137,7 +137,7 @@ DEFAULT_ARTIFACT_BROWSER_URL = (
 )
 DEFAULT_ARTIFACT_BROWSER_REPO_PATH = "odh-ci-artifacts"
 # Full-matrix --components all smoke is sequential (~12-36m per test-* plus prepare).
-# tgm7k hit 6h at test-codeflare-sdk with llama_stack still queued (PipelineRunTimeout).
+# tgm7k hit 6h at test-codeflare-sdk with the tail task still queued (PipelineRunTimeout).
 DEFAULT_RHOAI_E2E_PIPELINE_TIMEOUT = "9h0m0s"
 DEFAULT_KONFLUX_RHOAI1_PIPELINE_TIMEOUT = "4h0m0s"
 RHOAI_E2E_ITS_PIPELINERUN_PATH = (

@@ -29,7 +29,7 @@ from suite.errors import AppError
 from suite.tests_config import compute_pipeline_result_flags, load_tests_catalog
 from suite.tests_plan import parse_tests_selection, validate_and_normalize_tests_csv
 
-_DISTRIBUTED_WORKLOADS_COMPONENTS = frozenset({"trainer", "distributed_workloads"})
+_DISTRIBUTED_WORKLOADS_COMPONENTS = frozenset({"trainer"})
 
 try:
     import yaml

@@ -510,7 +510,7 @@ spec:
           - name: RUN_BVT_PLACEHOLDER_ONLY
             description: '"true" when BVT writes placeholder JUnit only (test-only, no CLUSTER_SOURCE)'
           - name: RUN_DISTRIBUTED_WORKLOADS_TESTS
-            description: '"true" when trainer or distributed_workloads smoke/tier1 is selected'
+            description: '"true" when trainer smoke/tier1 is selected'
           - name: COMPONENTS_CSV
             description: Canonical component ids selected for smoke (may be empty)
           - name: SETUP_DEPENDENCIES_ARGS
@@ -1659,7 +1659,7 @@ spec:
     - name: install-dep-operators
       displayName: "Install — cluster dependencies"
       description: >-
-        Install dependency operators (Authorino, RHCL, Llama Stack, etc.) and
+        Install dependency operators (Authorino, RHCL, etc.) and
         optional cluster prereqs before the main operator install. Fails on hard
         dependency errors; some product-install paths warn and continue.
       timeout: 90m0s
@@ -2560,8 +2560,6 @@ spec:
             description: Version-aware smoke flag for mlflow
           - name: RUN_SMOKE_ogx
             description: Version-aware smoke flag for ogx
-          - name: RUN_SMOKE_ai_safety
-            description: Version-aware smoke flag for ai_safety
           - name: RUN_SMOKE_ai_safety_evalhub
             description: Version-aware smoke flag for ai_safety_evalhub
           - name: RUN_SMOKE_ai_safety_guardrails
@@ -2572,14 +2570,10 @@ spec:
             description: Version-aware smoke flag for ai_safety_trustyai_operator
           - name: RUN_SMOKE_ai_safety_trustyai_service
             description: Version-aware smoke flag for ai_safety_trustyai_service
-          - name: RUN_SMOKE_llama_stack
-            description: Version-aware smoke flag for llama_stack
           - name: RUN_SMOKE_dashboard_cypress
             description: Version-aware smoke flag for dashboard_cypress
           - name: RUN_SMOKE_trainer
             description: Version-aware smoke flag for trainer
-          - name: RUN_SMOKE_distributed_workloads
-            description: Version-aware smoke flag for distributed_workloads
           - name: RUN_SMOKE_spark_operator
             description: Version-aware smoke flag for spark_operator
           - name: RUN_SMOKE_workbench_images
@@ -2642,8 +2636,6 @@ spec:
                 value: $(results.RUN_SMOKE_ogx.path)
 
               - name: RUN_SMOKE_ai_safety_PATH
-                value: $(results.RUN_SMOKE_ai_safety.path)
-
               - name: RUN_SMOKE_ai_safety_evalhub_PATH
                 value: $(results.RUN_SMOKE_ai_safety_evalhub.path)
 
@@ -2659,17 +2651,11 @@ spec:
               - name: RUN_SMOKE_ai_safety_trustyai_service_PATH
                 value: $(results.RUN_SMOKE_ai_safety_trustyai_service.path)
 
-              - name: RUN_SMOKE_llama_stack_PATH
-                value: $(results.RUN_SMOKE_llama_stack.path)
-
               - name: RUN_SMOKE_dashboard_cypress_PATH
                 value: $(results.RUN_SMOKE_dashboard_cypress.path)
 
               - name: RUN_SMOKE_trainer_PATH
                 value: $(results.RUN_SMOKE_trainer.path)
-
-              - name: RUN_SMOKE_distributed_workloads_PATH
-                value: $(results.RUN_SMOKE_distributed_workloads.path)
 
               - name: RUN_SMOKE_spark_operator_PATH
                 value: $(results.RUN_SMOKE_spark_operator.path)
@@ -3315,67 +3301,6 @@ spec:
         - name: PIPELINE_RUN_NAME
           value: $(context.pipelineRun.name)
 
-    - name: test-ai-safety
-      onError: continue
-      displayName: "Test — ai safety"
-      description: |
-        Monolithic AI Safety and TrustyAI smoke tests. Phased out for RHOAI 3.5+ in favor of the granular ai_safety_* suites below.
-
-        - Test framework: opendatahub-tests (pytest).
-        - Command: pytest tests/ai_safety -m 'smoke' -svv -o junit_suite_name=ai_safety --tc use_unprivileged_client:False -k 'not evalhub_mcp and not evalhub_conversion'.
-        - Timeouts: smoke 10m, tier1 45m.
-        - Version gate: maxRhoai 3.4.
-      timeout: 69m0s
-      workspaces:
-        - name: tests-shared
-          workspace: tests-shared
-      runAfter:
-        - test-ogx
-      when:
-        - input: "$(tasks.wait-for-conforma.results.CONFORMA_GATE)"
-          operator: in
-          values: ["pass"]
-        - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
-          operator: in
-          values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_ai_safety)"
-          operator: in
-          values: ["true"]
-      taskRef:
-        resolver: git
-        params:
-          - name: url
-            value: $(params.SCRIPTS_REPO_URL)
-          - name: revision
-            value: $(params.SCRIPTS_REPO_REVISION)
-          - name: pathInRepo
-            value: integration-tests/rhoai-e2e/tekton/tasks/generated/component-ai_safety.yaml
-      params:
-        - name: COMPONENT_ID
-          value: ai_safety
-        - name: PRODUCT
-          value: $(params.PRODUCT)
-        - name: CLUSTER_SOURCE
-          value: $(params.CLUSTER_SOURCE)
-        - name: COMPONENT_TEST_TIMEOUT
-          value: $(params.COMPONENT_TEST_TIMEOUT)
-        - name: FAIL_FAST_DISABLED_COMPONENT
-          value: $(params.FAIL_FAST_DISABLED_COMPONENT)
-        - name: TEST_GATES
-          value: $(params.TEST_GATES)
-        - name: TEST_TAGS
-          value: $(params.TEST_TAGS)
-        - name: OPENDATAHUB_TESTS_IMAGE
-          value: $(tasks.opendatahub-tests-prepare.results.OPENDATAHUB_TESTS_IMAGE)
-        - name: COMPONENT_VAULT_SECRET
-          value: unused-component-vault-secret
-        - name: ARTIFACT_BROWSER_URL
-          value: $(params.ARTIFACT_BROWSER_URL)
-        - name: ARTIFACT_BROWSER_REPO_PATH
-          value: $(params.ARTIFACT_BROWSER_REPO_PATH)
-        - name: PIPELINE_RUN_NAME
-          value: $(context.pipelineRun.name)
-
     - name: test-ai-safety-evalhub
       onError: continue
       displayName: "Test — ai safety evalhub"
@@ -3392,7 +3317,7 @@ spec:
         - name: tests-shared
           workspace: tests-shared
       runAfter:
-        - test-ai-safety
+        - test-ogx
       when:
         - input: "$(tasks.wait-for-conforma.results.CONFORMA_GATE)"
           operator: in
@@ -3686,69 +3611,6 @@ spec:
         - name: PIPELINE_RUN_NAME
           value: $(context.pipelineRun.name)
 
-    - name: test-llama-stack
-      onError: continue
-      displayName: "Test — llama stack"
-      description: |
-        Llama Stack operator smoke tests. Requires opendatahub-tests 3.4+ where tests/llama_stack is published; newer EA tags may omit it until republished.
-
-        - Test framework: opendatahub-tests (pytest).
-        - Command: pytest tests/llama_stack -m 'smoke' -svv -o junit_suite_name=llama_stack.
-        - Uses a catalog-pinned opendatahub-tests image.
-        - Requires tenant credentials supplied by the pipeline.
-        - Timeouts: smoke 10m, tier1 45m.
-        - Version gate: minRhoai 2.25, maxRhoai 3.4.
-      timeout: 69m0s
-      workspaces:
-        - name: tests-shared
-          workspace: tests-shared
-      runAfter:
-        - test-ai-safety-trustyai-service
-      when:
-        - input: "$(tasks.wait-for-conforma.results.CONFORMA_GATE)"
-          operator: in
-          values: ["pass"]
-        - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
-          operator: in
-          values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_llama_stack)"
-          operator: in
-          values: ["true"]
-      taskRef:
-        resolver: git
-        params:
-          - name: url
-            value: $(params.SCRIPTS_REPO_URL)
-          - name: revision
-            value: $(params.SCRIPTS_REPO_REVISION)
-          - name: pathInRepo
-            value: integration-tests/rhoai-e2e/tekton/tasks/generated/component-llama_stack.yaml
-      params:
-        - name: COMPONENT_ID
-          value: llama_stack
-        - name: PRODUCT
-          value: $(params.PRODUCT)
-        - name: CLUSTER_SOURCE
-          value: $(params.CLUSTER_SOURCE)
-        - name: COMPONENT_TEST_TIMEOUT
-          value: $(params.COMPONENT_TEST_TIMEOUT)
-        - name: FAIL_FAST_DISABLED_COMPONENT
-          value: $(params.FAIL_FAST_DISABLED_COMPONENT)
-        - name: TEST_GATES
-          value: $(params.TEST_GATES)
-        - name: TEST_TAGS
-          value: $(params.TEST_TAGS)
-        - name: OPENDATAHUB_TESTS_IMAGE
-          value: quay.io/opendatahub/opendatahub-tests:3.4
-        - name: COMPONENT_VAULT_SECRET
-          value: shiftleft-envfile-model-serving
-        - name: ARTIFACT_BROWSER_URL
-          value: $(params.ARTIFACT_BROWSER_URL)
-        - name: ARTIFACT_BROWSER_REPO_PATH
-          value: $(params.ARTIFACT_BROWSER_REPO_PATH)
-        - name: PIPELINE_RUN_NAME
-          value: $(context.pipelineRun.name)
-
     - name: test-dashboard-cypress
       onError: continue
       displayName: "Test — dashboard cypress"
@@ -3766,7 +3628,7 @@ spec:
         - name: tests-shared
           workspace: tests-shared
       runAfter:
-        - test-llama-stack
+        - test-ai-safety-trustyai-service
       when:
         - input: "$(tasks.wait-for-conforma.results.CONFORMA_GATE)"
           operator: in
@@ -3874,68 +3736,6 @@ spec:
         - name: PIPELINE_RUN_NAME
           value: $(context.pipelineRun.name)
 
-    - name: test-distributed-workloads
-      onError: continue
-      displayName: "Test — distributed workloads"
-      description: |
-        KFTO distributed workloads smoke tests.
-
-        - Test framework: golang tiered tests.
-        - Image: quay.io/opendatahub/distributed-workloads-tests:latest.
-        - Smoke command: mkdir -p results && bash run-test.sh --format standard-verbose --junitfile results/xunit_report.xml --junitfile-testsuite-name short --junitfile-testcase-classname relative -- -timeout 60m ./kfto -args -testTier=Smoke.
-        - Timeouts: smoke 15m, tier1 45m.
-        - Version gate: maxRhoai 3.5.
-      timeout: 69m0s
-      workspaces:
-        - name: tests-shared
-          workspace: tests-shared
-      runAfter:
-        - test-trainer
-      when:
-        - input: "$(tasks.wait-for-conforma.results.CONFORMA_GATE)"
-          operator: in
-          values: ["pass"]
-        - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
-          operator: in
-          values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_distributed_workloads)"
-          operator: in
-          values: ["true"]
-      taskRef:
-        resolver: git
-        params:
-          - name: url
-            value: $(params.SCRIPTS_REPO_URL)
-          - name: revision
-            value: $(params.SCRIPTS_REPO_REVISION)
-          - name: pathInRepo
-            value: integration-tests/rhoai-e2e/tekton/tasks/generated/component-distributed_workloads.yaml
-      params:
-        - name: COMPONENT_ID
-          value: distributed_workloads
-        - name: PRODUCT
-          value: $(params.PRODUCT)
-        - name: CLUSTER_SOURCE
-          value: $(params.CLUSTER_SOURCE)
-        - name: COMPONENT_TEST_TIMEOUT
-          value: $(params.COMPONENT_TEST_TIMEOUT)
-        - name: FAIL_FAST_DISABLED_COMPONENT
-          value: $(params.FAIL_FAST_DISABLED_COMPONENT)
-        - name: TEST_GATES
-          value: $(params.TEST_GATES)
-        - name: TEST_TAGS
-          value: $(params.TEST_TAGS)
-        - name: COMPONENT_IMAGE
-          value: $(tasks.opendatahub-tests-prepare.results.DISTRIBUTED_WORKLOADS_TESTS_IMAGE)
-        - name: COMPONENT_VAULT_SECRET
-          value: unused-component-vault-secret
-        - name: ARTIFACT_BROWSER_URL
-          value: $(params.ARTIFACT_BROWSER_URL)
-        - name: ARTIFACT_BROWSER_REPO_PATH
-          value: $(params.ARTIFACT_BROWSER_REPO_PATH)
-        - name: PIPELINE_RUN_NAME
-          value: $(context.pipelineRun.name)
-
     - name: test-spark-operator
       onError: continue
       displayName: "Test — spark operator"
@@ -3952,7 +3752,7 @@ spec:
         - name: tests-shared
           workspace: tests-shared
       runAfter:
-        - test-distributed-workloads
+        - test-trainer
       when:
         - input: "$(tasks.wait-for-conforma.results.CONFORMA_GATE)"
           operator: in

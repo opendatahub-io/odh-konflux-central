@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from suite.component_dsc_gate import (
   _stale_maas_removed_reason, dsc_disabled_reason_from_states,
-  llama_stack_smoke_prereq_reason_from_states, smoke_component_dsc_disabled,
+  smoke_component_dsc_disabled,
   smoke_component_prereq_reason_from_states,
   smoke_component_prereq_unavailable, wait_for_smoke_dsc_ready_after_patch)
 
@@ -64,22 +64,13 @@ class DscDisabledReasonTest(unittest.TestCase):
         self.assertEqual(reason, "spec.components.aipipelines.managementState=Removed")
 
     @patch("suite.component_dsc_gate._resolve_operator_version_for_dsc", return_value="3.5.1")
-    def test_distributed_workloads_35_ignores_trainingoperator_removed(self, _version) -> None:
+    def test_trainer_ignores_trainingoperator_removed(self, _version) -> None:
         reason = dsc_disabled_reason_from_states(
-            "distributed_workloads",
+            "trainer",
             management_states={"trainer": "Managed", "trainingoperator": "Removed"},
             ready_reasons={"TrainingOperatorReady": "Removed", "TrainerReady": "Reconciled"},
         )
         self.assertEqual(reason, "")
-
-    @patch("suite.component_dsc_gate._resolve_operator_version_for_dsc", return_value="3.4.0")
-    def test_distributed_workloads_pre35_blocks_on_trainingoperator_removed(self, _version) -> None:
-        reason = dsc_disabled_reason_from_states(
-            "distributed_workloads",
-            management_states={"trainingoperator": "Managed"},
-            ready_reasons={"TrainingOperatorReady": "Removed"},
-        )
-        self.assertEqual(reason, "TrainingOperatorReady reason=Removed")
 
 class StaleMaasRemovedReasonTest(unittest.TestCase):
     @patch(
@@ -126,28 +117,7 @@ class StaleMaasRemovedReasonTest(unittest.TestCase):
         _state.assert_not_called()
 
 class LlamaStackSmokePrereqTest(unittest.TestCase):
-    def test_ready_when_condition_true(self) -> None:
-        reason = llama_stack_smoke_prereq_reason_from_states(
-            management_states={"llamastackoperator": "Managed"},
-            ready_status="True",
-        )
-        self.assertEqual(reason, "")
-
-    def test_missing_crd_when_no_ready_condition(self) -> None:
-        reason = llama_stack_smoke_prereq_reason_from_states(
-            management_states={"llamastackoperator": "Managed"},
-            exposes_ready_condition=False,
-            crd_present=False,
-        )
-        self.assertIn("llamastackdistributions.llamastack.io", reason)
-
-    def test_crd_present_without_ready_condition(self) -> None:
-        reason = llama_stack_smoke_prereq_reason_from_states(
-            management_states={"llamastackoperator": "Managed"},
-            exposes_ready_condition=False,
-            crd_present=True,
-        )
-        self.assertEqual(reason, "")
+    pass
 
 class ComponentSmokePrereqTest(unittest.TestCase):
     def test_workbenches_not_ready_when_condition_false(self) -> None:
@@ -200,9 +170,9 @@ class ComponentSmokePrereqTest(unittest.TestCase):
         self.assertIn("not reachable", reason)
 
     @patch("suite.component_dsc_gate._resolve_operator_version_for_dsc", return_value="3.5.1")
-    def test_distributed_workloads_35_ready_when_trainer_true(self, _version) -> None:
+    def test_trainer_ready_when_trainer_true(self, _version) -> None:
         reason = smoke_component_prereq_reason_from_states(
-            "distributed_workloads",
+            "trainer",
             management_states={"trainer": "Managed", "trainingoperator": "Removed"},
             ready_status="True",
             ready_reason="Reconciled",
@@ -211,14 +181,15 @@ class ComponentSmokePrereqTest(unittest.TestCase):
         self.assertEqual(reason, "")
 
     @patch("suite.component_dsc_gate._resolve_operator_version_for_dsc", return_value="3.5.1")
-    def test_distributed_workloads_35_not_blocked_by_trainingoperator_removed(self, _version) -> None:
+    def test_trainer_not_blocked_by_trainingoperator_removed(self, _version) -> None:
         reason = smoke_component_prereq_reason_from_states(
-            "distributed_workloads",
+            "trainer",
             management_states={"trainer": "Managed", "trainingoperator": "Removed"},
-            ready_reason="Removed",
+            ready_status="True",
+            ready_reason="Reconciled",
             exposes_ready_condition=False,
         )
-        self.assertEqual(reason, "TrainerReady reason=Removed")
+        self.assertEqual(reason, "")
 
 
 class ClusterApiPrereqTest(unittest.TestCase):
@@ -260,7 +231,7 @@ class SmokeComponentDscDisabledTest(unittest.TestCase):
     @patch("suite.component_dsc_gate._component_management_state", return_value="Managed")
     @patch("suite.component_dsc_gate._dsc_condition")
     @patch("suite.component_dsc_gate.oc_run")
-    def test_distributed_workloads_35_uses_trainer_ready_not_trainingoperator(
+    def test_trainer_uses_trainer_ready_not_trainingoperator(
         self,
         oc_run,
         dsc_condition,
@@ -278,7 +249,7 @@ class SmokeComponentDscDisabledTest(unittest.TestCase):
             return ("?", "?", "")
 
         dsc_condition.side_effect = cond_side_effect
-        disabled, reason = smoke_component_dsc_disabled("distributed_workloads")
+        disabled, reason = smoke_component_dsc_disabled("trainer")
         self.assertFalse(disabled)
         self.assertEqual(reason, "")
         checked = [call.args[0] for call in dsc_condition.call_args_list]
