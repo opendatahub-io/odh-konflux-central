@@ -48,8 +48,8 @@ class FinalizeComponentTaskExitTest(unittest.TestCase):
                 (artifacts / "dashboard_cypress.component-test.exit").read_text(encoding="ascii"), "1"
             )
 
-    def test_published_test_output_zero_success_keeps_tekton_exit_zero(self) -> None:
-        """JUnit counts published: finalize exits 0 so Konflux renders the 'Test Failures' results."""
+    def test_published_test_output_zero_success_fails_tekton_step(self) -> None:
+        """JUnit counts published with zero passed: finalize exits non-zero so the task shows red."""
         with tempfile.TemporaryDirectory() as tmp:
             artifacts = Path(tmp)
             (artifacts / "ogx.component-test.exit").write_text("1", encoding="ascii")
@@ -87,7 +87,7 @@ class FinalizeComponentTaskExitTest(unittest.TestCase):
                 return_value=[],
             ):
                 ec = finalize_component_task_exit.main()
-            self.assertEqual(ec, 0)
+            self.assertEqual(ec, 1)
             self.assertEqual(
                 (artifacts / "ogx.component-test.exit").read_text(encoding="ascii"), "1"
             )
