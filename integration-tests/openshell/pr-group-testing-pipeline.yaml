@@ -1,0 +1,569 @@
+---
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: odh-pr-test-openshell
+spec:
+  description: |
+    A group integration test which provisions an ephemeral Hypershift cluster, deploys the
+    OpenShell gateway chart using images for odh-openshell-gateway-ci and
+    odh-openshell-supervisor-ci built from the same pull request commit, and runs the
+    tls-scanner PQC readiness check against the deployed gateway.
+  params:
+    - description: List of components in the group
+      name: group-components
+      type: string
+    - name: oci-artifacts-repo
+      default: 'quay.io/opendatahub/odh-ci-artifacts'
+      description: The OCI container used to store all test artifacts.
+    - name: artifact-browser-url
+      default: 'https://app-artifact-browser.apps.rosa.konflux-qe.zmr9.p3.openshiftapps.com'
+      description: The URL for browsing test artifacts.
+    - name: gather-on-success
+      type: string
+      default: 'false'
+      description: >
+        Run must-gather even when the deploy succeeds. Set to "true" when you
+        need cluster logs from a successful run for validation. When "false"
+        (default), must-gather is skipped on success to save ~20-25 min.
+    - name: ocp-version
+      type: string
+      default: "4.22"
+      description: OpenShift minor version for the ephemeral HyperShift cluster.
+    - name: compute-node-type
+      type: string
+      default: m5.2xlarge
+      description: AWS instance type for ephemeral HyperShift worker nodes.
+    - name: hypershift-node-count
+      type: string
+      default: "3"
+      description: Number of worker nodes for the ephemeral HyperShift cluster.
+    - name: hosted-management-cluster
+      type: string
+      default: hosted-mgmt2
+      description: Hosted management cluster used to provision the ephemeral cluster.
+    - name: tls-scanner-image
+      type: string
+      default: "quay.io/opendatahub/tls-scanner:latest"
+      description: tls-scanner image on Quay (default latest). Override with a digest to pin a release.
+    - name: tls-scan-namespaces
+      type: string
+      default: "openshell"
+      description: Namespaces for tls-scanner --namespace-filter (the openshell release namespace).
+  tasks:
+    - name: generate-snapshot
+      description: Generate a composite snapshot containing images for all group components
+      params:
+        - name: COMPONENTS
+          value: $(params.group-components)
+      workspaces:
+      - name: basic-auth
+        workspace: git-auth
+      taskRef:
+        resolver: git
+        params:
+        - name: url
+          value: https://github.com/red-hat-data-services/rhoai-konflux-tasks.git
+        - name: revision
+          value: main
+        - name: pathInRepo
+          value: konflux-tekton-tasks/generate-snapshot-for-group-testing/0.1/generate-snapshot-for-group-testing.yaml
+    - name: audit-snapshot
+      runAfter:
+        - generate-snapshot
+      params:
+        - name: COMPONENTS
+          value: $(params.group-components)
+      taskSpec:
+        params:
+          - name: COMPONENTS
+            description: List of components in the group
+        results:
+        - name: pull-request-author
+        - name: pull-request-number
+        - name: git-repo
+        - name: git-org
+        - name: git-revision
+        steps:
+          - name: audit-snapshot
+            image: quay.io/konflux-ci/konflux-test:stable
+            workingDir: /workspace
+            env:
+              - name: SNAPSHOT
+                value: $(tasks.generate-snapshot.results.SNAPSHOT)
+              - name: COMPONENTS
+                value: $(params.COMPONENTS)
+              - name: PR_AUTHOR
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.annotations['pipelinesascode.tekton.dev/sender']
+              - name: PR_NUMBER
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.labels['pipelinesascode.tekton.dev/pull-request']
+              - name: GIT_REPO
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.annotations['pipelinesascode.tekton.dev/url-repository']
+              - name: GIT_ORG
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.annotations['pipelinesascode.tekton.dev/url-org']
+              - name: GIT_REVISION
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.annotations['pipelinesascode.tekton.dev/sha']
+            script: |
+              #!/bin/bash
+              set -e
+              echo "SNAPSHOT=${SNAPSHOT}"
+
+              # Parse JSON and iterate through each component
+              while IFS= read -r row; do
+                  COMPONENT_NAME=$(echo "$row" | base64 -d | jq -r '.key')
+                  IMAGE=$(jq -r --arg component_name "${COMPONENT_NAME}" '.[$component_name].image' <<< "${SNAPSHOT}")
+                  GIT_COMMIT=$(jq -r --arg component_name "${COMPONENT_NAME}" '.[$component_name]."git.commit"' <<< "${SNAPSHOT}")
+                  GIT_URL=$(jq -r --arg component_name "${COMPONENT_NAME}" '.[$component_name]."git.url"' <<< "${SNAPSHOT}")
+                  if [ -z "${IMAGE}" ] || [ "${IMAGE}" = "null" ] || \
+                     [ -z "${GIT_COMMIT}" ] || [ "${GIT_COMMIT}" = "null" ] || \
+                     [ -z "${GIT_URL}" ] || [ "${GIT_URL}" = "null" ]; then
+                      echo "ERROR: snapshot metadata missing for ${COMPONENT_NAME}" >&2
+                      exit 1
+                  fi
+                  echo "${COMPONENT_NAME} IMAGE: ${IMAGE}"
+                  echo "GIT_COMMIT=${GIT_COMMIT}"
+                  echo "GIT_URL=${GIT_URL}"
+              done < <(echo "$COMPONENTS" | jq -r 'to_entries[] | @base64')
+
+              echo -n "${PR_AUTHOR}" > "$(results.pull-request-author.path)"
+              echo -n "${PR_NUMBER}" > "$(results.pull-request-number.path)"
+              echo -n "${GIT_REPO}" > "$(results.git-repo.path)"
+              echo -n "${GIT_ORG}" > "$(results.git-org.path)"
+              echo -n "${GIT_REVISION}" > "$(results.git-revision.path)"
+
+    - name: provision-cluster
+      runAfter:
+        - audit-snapshot
+      taskRef:
+        resolver: git
+        params:
+          - name: url
+            value: https://github.com/openshift/konflux-tasks
+          - name: revision
+            value: "9751a2028f2b3b88e4204d5c42de8eda4ebb466f"
+          - name: pathInRepo
+            value: tasks/provision-ephemeral-cluster/0.1/provision-ephemeral-cluster.yaml
+      params:
+        - name: ownerName
+          value: $(context.pipelineRun.name)
+        - name: ownerUid
+          value: $(context.pipelineRun.uid)
+        - name: workflow
+          value: hypershift-hostedcluster-workflow
+        - name: clusterProfile
+          value: aws-konflux-prod
+        - name: timeout
+          value: 1h
+        - name: releases
+          value: >-
+            {"latest":{"release":{"channel":"stable","version":"$(params.ocp-version)","architecture":"multi"}}}
+        - name: env
+          value: '{"COMPUTE_NODE_TYPE":"$(params.compute-node-type)","HYPERSHIFT_NODE_COUNT":"$(params.hypershift-node-count)","HOSTED_MANAGEMENT_CLUSTER":"$(params.hosted-management-cluster)"}'
+    - name: e2e-openshell-openshift
+      timeout: 1h30m
+      workspaces:
+      - name: basic-auth
+        workspace: git-auth
+      runAfter:
+        - provision-cluster
+      params:
+        - name: gather-on-success
+          value: $(params.gather-on-success)
+        - name: clusterCredentialsSecretRef
+          value: $(tasks.provision-cluster.results.secretRef)
+      taskSpec:
+        params:
+          - name: gather-on-success
+            type: string
+            default: 'false'
+            description: Run must-gather even when the deploy succeeds
+          - name: clusterCredentialsSecretRef
+            type: string
+        volumes:
+          - name: credentials
+            secret:
+              secretName: $(params.clusterCredentialsSecretRef)
+          - name: test-status
+            emptyDir: {}
+        workspaces:
+          - name: basic-auth
+            optional: true
+        steps:
+          - name: clone-repo
+            image: alpine/git
+            env:
+            - name: source_branch
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['pipelinesascode.tekton.dev/source-branch']
+            - name: repo_url
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['pipelinesascode.tekton.dev/source-repo-url']
+            script: |
+              echo "${source_branch}"
+              echo "${repo_url}"
+              git clone --depth 50 --no-single-branch "${repo_url}" /workspace/source
+              git config --global --add safe.directory /workspace/source
+              cd /workspace/source
+              git checkout "${source_branch}"
+          - name: deploy-openshell
+            onError: continue
+            image: quay.io/rhoai/rhoai-task-toolset:maas
+            env:
+              - name: KUBECONFIG
+                value: /credentials/kubeconfig
+              - name: ARTIFACT_DIR
+                value: /workspace/artifacts-dir
+              - name: SNAPSHOT
+                value: $(tasks.generate-snapshot.results.SNAPSHOT)
+            workingDir: /workspace/source
+            volumeMounts:
+              - name: credentials
+                mountPath: /credentials
+              - name: test-status
+                mountPath: /test-status
+            script: |
+              set -euxo pipefail
+
+              STATUS_FILE="/test-status/deploy-and-e2e-status"
+              echo "failed" > "$STATUS_FILE"
+
+              export OPENSHELL_GATEWAY_IMAGE=$(jq -r '."odh-openshell-gateway-ci".image' <<< "${SNAPSHOT}")
+              export OPENSHELL_SUPERVISOR_IMAGE=$(jq -r '."odh-openshell-supervisor-ci".image' <<< "${SNAPSHOT}")
+
+              if [ -z "${OPENSHELL_GATEWAY_IMAGE}" ] || [ "${OPENSHELL_GATEWAY_IMAGE}" = "null" ] || \
+                 [ -z "${OPENSHELL_SUPERVISOR_IMAGE}" ] || [ "${OPENSHELL_SUPERVISOR_IMAGE}" = "null" ]; then
+                set +x
+                echo "❌ ERROR: image missing for odh-openshell-gateway-ci or odh-openshell-supervisor-ci in SNAPSHOT" >&2
+                exit 1
+              fi
+
+              set +x
+              echo ""
+              echo "=========================================="
+              echo "  ✅ Snapshot images resolved"
+              echo "=========================================="
+              echo "  Gateway:    ${OPENSHELL_GATEWAY_IMAGE}"
+              echo "  Supervisor: ${OPENSHELL_SUPERVISOR_IMAGE}"
+              echo "=========================================="
+              echo ""
+              set -x
+
+              # Install Helm (the toolset image ships oc/kubectl/jq but not Helm).
+              curl -fsSL -o /tmp/get_helm.sh https://raw.githubusercontent.com/helm/helm/master/scripts/get-helm-3
+              chmod 700 /tmp/get_helm.sh
+              /tmp/get_helm.sh --version v3.17.3
+
+              # Install the upstream agent-sandbox CRDs and controller the gateway
+              # chart expects (no Red Hat operator for this component yet).
+              AGENT_SANDBOX_VERSION="${AGENT_SANDBOX_VERSION:-v1.0.3}" \
+                bash e2e/support/install-agent-sandbox.sh
+
+              # Split image refs into registry/repository/digest for the chart.
+              split_image() {
+                local img="$1" var="$2"
+                printf -v "${var}_registry" '%s' "${img%%/*}"
+                local repo_digest="${img#*/}"
+                printf -v "${var}_repo" '%s' "${repo_digest%@*}"
+                printf -v "${var}_digest" '%s' "${repo_digest#*@}"
+              }
+              split_image "${OPENSHELL_GATEWAY_IMAGE}" gw
+              split_image "${OPENSHELL_SUPERVISOR_IMAGE}" sup
+
+              helm install openshell deploy/helm/openshell \
+                --namespace openshell --create-namespace \
+                --values deploy/helm/openshell/ci/values-skaffold.yaml \
+                --values deploy/helm/openshell/ci/values-openshift-scc.yaml \
+                --set server.disableTls=false \
+                --set gateway.image.registry="${gw_registry}" \
+                --set gateway.image.repository="${gw_repo}" \
+                --set gateway.image.digest="${gw_digest}" \
+                --set supervisor.image.registry="${sup_registry}" \
+                --set supervisor.image.repository="${sup_repo}" \
+                --set supervisor.image.digest="${sup_digest}" \
+                --wait --timeout 10m
+
+              oc wait --for=condition=Ready pod \
+                -l app.kubernetes.io/name=openshell,app.kubernetes.io/instance=openshell \
+                -n openshell --timeout=300s
+
+              echo "success" > "$STATUS_FILE"
+          - name: tls-pqc-scan
+            onError: continue
+            image: quay.io/rhoai/rhoai-task-toolset:maas
+            env:
+              - name: KUBECONFIG
+                value: /credentials/kubeconfig
+              - name: ARTIFACT_DIR
+                value: /workspace/artifacts-dir
+              - name: TLS_SCANNER_IMAGE
+                value: $(params.tls-scanner-image)
+              - name: TLS_SCAN_NAMESPACES
+                value: $(params.tls-scan-namespaces)
+            volumeMounts:
+              - name: credentials
+                mountPath: /credentials
+              - name: test-status
+                mountPath: /test-status
+            script: |
+              set -euxo pipefail
+
+              STATUS_FILE="/test-status/deploy-and-e2e-status"
+              TLS_SCAN_STATUS="/test-status/tls-scan-status"
+              if [ "$(cat "${STATUS_FILE}" 2>/dev/null || echo failed)" != "success" ]; then
+                echo "ℹ️ openshell deploy failed; skipping TLS/PQC scan"
+                echo "skipped" > "${TLS_SCAN_STATUS}"
+                exit 0
+              fi
+
+              echo "failed" > "${TLS_SCAN_STATUS}"
+
+              TLS_SCAN_OUT="${ARTIFACT_DIR}/tls-scanner"
+              mkdir -p "${TLS_SCAN_OUT}"
+
+              TLS_SCANNER_REPO=/tmp/opendatahub-tls-scanner
+              rm -rf "${TLS_SCANNER_REPO}"
+              CLONE_OK=0
+              for attempt in 1 2 3; do
+                if timeout 120s git clone --depth 1 --branch main \
+                  https://github.com/opendatahub-io/tls-scanner.git "${TLS_SCANNER_REPO}"; then
+                  CLONE_OK=1
+                  break
+                fi
+                echo "tls-scanner git clone attempt ${attempt} failed; retrying..." >&2
+                sleep 5
+              done
+              if [ "${CLONE_OK}" -ne 1 ]; then
+                exit 1
+              fi
+
+              export PYTHONPATH="${TLS_SCANNER_REPO}/src"
+
+              TLS_DEPLOY_TIMEOUT="${TLS_SCANNER_DEPLOY_TIMEOUT:-3600}"
+              # set +e: capture deploy exit code under set -euo pipefail without aborting before TLS_EXIT=$?
+              set +e
+              DEPLOY_ARGS=(
+                --image "${TLS_SCANNER_IMAGE}"
+                --namespaces "${TLS_SCAN_NAMESPACES}"
+                --pqc-check
+                --out-dir "${TLS_SCAN_OUT}"
+              )
+              timeout "${TLS_DEPLOY_TIMEOUT}" python3 -m tls_scanner.deploy "${DEPLOY_ARGS[@]}"
+              TLS_EXIT=$?
+              set -e
+              if [ "${TLS_EXIT}" -eq 124 ]; then
+                echo "tls_scanner.deploy timed out after ${TLS_DEPLOY_TIMEOUT}s" >&2
+              fi
+              if [ -f "${TLS_SCAN_OUT}/junit_tls_scan.xml" ]; then
+                cp "${TLS_SCAN_OUT}/junit_tls_scan.xml" "${ARTIFACT_DIR}/junit_tls_scan.xml"
+              fi
+              if [ "${TLS_EXIT}" -ne 0 ]; then
+                exit "${TLS_EXIT}"
+              fi
+
+              echo "success" > "${TLS_SCAN_STATUS}"
+          - name: must-gather
+            onError: continue
+            image: quay.io/rhoai/rhoai-task-toolset:maas
+            env:
+              - name: KUBECONFIG
+                value: /credentials/kubeconfig
+              - name: ARTIFACT_DIR
+                value: /workspace/artifacts-dir
+              - name: GATHER_ON_SUCCESS
+                value: $(params.gather-on-success)
+            volumeMounts:
+              - name: credentials
+                mountPath: /credentials
+              - name: test-status
+                mountPath: /test-status
+            script: |
+              set -uxo pipefail
+
+              # --- Conditional skip: only gather on failure or when explicitly requested ---
+              STATUS_FILE="/test-status/deploy-and-e2e-status"
+              E2E_STATUS=$(cat "${STATUS_FILE}" 2>/dev/null || echo "failed")
+              echo "ℹ️ deploy test status: ${E2E_STATUS}"
+              echo "ℹ️ gather-on-success: ${GATHER_ON_SUCCESS}"
+
+              if [ "${E2E_STATUS}" = "success" ] && [ "${GATHER_ON_SUCCESS}" != "true" ]; then
+                echo "✅ Deploy succeeded and gather-on-success is not enabled — skipping must-gather"
+                exit 0
+              fi
+
+              mkdir -p "${ARTIFACT_DIR}/gather-openshift"
+              timeout 30m oc adm must-gather \
+                --dest-dir "${ARTIFACT_DIR}/gather-openshift" -- \
+                "timeout 25m /usr/bin/gather || echo 'gather timed out or failed; copying partial data'"
+          - name: git-push-artifacts
+            onError: continue
+            ref:
+              resolver: git
+              params:
+                - name: url
+                  value: https://github.com/red-hat-data-services/rhoai-konflux-tasks.git
+                - name: revision
+                  value: main
+                - name: pathInRepo
+                  value: stepactions/secure-git-push/0.1/secure-git-push.yaml
+            params:
+              - name: source-path
+                value: /workspace/artifacts-dir
+              - name: repo-path
+                value: 'opendatahub-io/odh-build-metadata'
+              - name: repo-branch
+                value: 'ci-artifacts'
+              - name: sparse-file-path
+                value: 'test-artifacts/docs'
+              - name: dest-path
+                value: 'test-artifacts/$(context.pipelineRun.name)'
+              - name: pipelinerun-name
+                value: $(context.pipelineRun.name)
+          - name: fail-if-needed
+            image: alpine
+            volumeMounts:
+              - name: test-status
+                mountPath: /test-status
+            script: |
+              STATUS_FILE="/test-status/deploy-and-e2e-status"
+              TLS_SCAN_STATUS="/test-status/tls-scan-status"
+              E2E_STATUS=$(cat "${STATUS_FILE}" 2>/dev/null || echo "failed")
+              TLS_STATUS=$(cat "${TLS_SCAN_STATUS}" 2>/dev/null || echo "missing")
+              if [ "${E2E_STATUS}" != "success" ]; then
+                echo "❌ Failing pipeline because the openshell deploy failed (deploy-and-e2e-status=${E2E_STATUS})"
+                exit 1
+              fi
+              if [ "${TLS_STATUS}" != "success" ]; then
+                echo "❌ Failing pipeline because TLS PQC scan did not succeed (tls-scan-status=${TLS_STATUS})"
+                exit 1
+              fi
+              echo "✅ openshell deploy and TLS PQC scan succeeded"
+
+  finally:
+  - name: push-ci-artifacts-and-update-pr
+    workspaces:
+    - name: basic-auth
+      workspace: git-auth
+    params:
+      - name: oci-artifacts-repo
+        value: $(params.oci-artifacts-repo)
+      - name: pipeline-status
+        value: $(tasks.status)
+    taskSpec:
+      volumes:
+        - name: odh-registry-secret-volume
+          secret:
+            secretName: odh-registry-secret
+            items:
+            - key: .dockerconfigjson
+              path: oci-storage-dockerconfigjson
+      workspaces:
+        - name: basic-auth
+          optional: true
+      params:
+        - name: oci-artifacts-repo
+          description: oci-artifacts-repo
+        - name: pipeline-status
+          type: string
+      steps:
+        - name: pull-ci-artifacts
+          onError: continue
+          ref:
+            resolver: git
+            params:
+              - name: url
+                value: https://github.com/red-hat-data-services/rhoai-konflux-tasks.git
+              - name: revision
+                value: main
+              - name: pathInRepo
+                value: stepactions/git-clone/0.1/git-clone.yaml
+          params:
+            - name: repo-path
+              value: 'opendatahub-io/odh-build-metadata'
+            - name: repo-branch
+              value: 'ci-artifacts'
+            - name: sparse-file-path
+              value: 'test-artifacts/$(context.pipelineRun.name)'
+            - name: dest-path
+              value: /workspace/odh-ci-artifacts
+            - name: artifacts-dir-path
+              value: 'test-artifacts/$(context.pipelineRun.name)'
+        - name: secure-push-oci
+          onError: continue
+          ref:
+            resolver: git
+            params:
+              - name: url
+                value: https://github.com/red-hat-data-services/rhoai-konflux-tasks.git
+              - name: revision
+                value: main
+              - name: pathInRepo
+                value: stepactions/secure-push-oci/0.1/secure-push-oci.yaml
+          params:
+            - name: workdir-path
+              value: '/workspace/odh-ci-artifacts/test-artifacts/$(context.pipelineRun.name)'
+            - name: oci-ref
+              value: $(params.oci-artifacts-repo):$(context.pipelineRun.name)
+            - name: credentials-volume-name
+              value: odh-registry-secret-volume
+        - name: share-status-on-pull-request
+          ref:
+            resolver: git
+            params:
+              - name: url
+                value: https://github.com/red-hat-data-services/rhoai-konflux-tasks.git
+              - name: revision
+                value: main
+              - name: pathInRepo
+                value: stepactions/pull-request-comment/0.1/pull-request-comment.yaml
+          params:
+            - name: test-name
+              value: $(context.pipelineRun.name)
+            - name: oci-container
+              value: $(params.oci-artifacts-repo):$(context.pipelineRun.name)
+            - name: pipeline-aggregate-status
+              value: $(params.pipeline-status)
+            - name: pull-request-author
+              value: $(tasks.audit-snapshot.results.pull-request-author)
+            - name: pull-request-number
+              value: $(tasks.audit-snapshot.results.pull-request-number)
+            - name: git-repo
+              value: $(tasks.audit-snapshot.results.git-repo)
+            - name: git-org
+              value: $(tasks.audit-snapshot.results.git-org)
+            - name: git-revision
+              value: $(tasks.audit-snapshot.results.git-revision)
+            - name: artifact-browser-url
+              value: $(params.artifact-browser-url)
+        - name: cleanup-artifacts-from-git
+          onError: continue
+          ref:
+            resolver: git
+            params:
+              - name: url
+                value: https://github.com/red-hat-data-services/rhoai-konflux-tasks.git
+              - name: revision
+                value: main
+              - name: pathInRepo
+                value: stepactions/cleanup-git-repo/0.1/cleanup-git-repo.yaml
+          params:
+            - name: work-dir
+              value: '/workspace/odh-ci-artifacts'
+            - name: artifacts-dir-path
+              value: 'test-artifacts'
+            - name: dir-to-be-deleted
+              value: '$(context.pipelineRun.name)'
+  workspaces:
+  - name: git-auth
+    optional: true
