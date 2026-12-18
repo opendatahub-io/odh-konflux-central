@@ -206,3 +206,19 @@ spec:
         component: odh-workbench-rstudio-minimal-cuda-py311-c9s-ci
       to:
         component: nudge-only-notebooks
+    - from:
+        component: odh-kube-rbac-proxy-ci
+      to:
+        component: odh-model-registry-operator-ci
+    - from:
+        component: odh-model-metadata-collection-ci
+      to:
+        component: odh-model-registry-operator-ci
+    - from:
+        component: odh-model-registry-ci
+      to:
+        component: odh-model-registry-operator-ci
+    - from:
+        component: odh-model-registry-job-async-upload-ci
+      to:
+        component: odh-model-registry-operator-ci

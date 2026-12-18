@@ -67,3 +67,46 @@ spec:
         value: integration-tests/ogx-core/pr-its-pipeline.yaml
     resolver: git
     resourceKind: pipeline
+---
+apiVersion: appstudio.redhat.com/v1beta2
+kind: IntegrationTestScenario
+metadata:
+  name: odh-model-registry-operator-l3-its
+  namespace: open-data-hub-tenant
+  labels:
+    test.appstudio.openshift.io/optional: "true"
+spec:
+  application: opendatahub-builds
+  contexts:
+    - name: component_odh-model-registry-operator-ci
+  resolverRef:
+    resolver: git
+    resourceKind: pipelinerun
+    params:
+      - name: url
+        value: https://github.com/opendatahub-io/odh-konflux-central.git
+      - name: revision
+        value: "100929945ad2434a28fe5de6d78067f031092ea8"
+      - name: pathInRepo
+        value: integration-tests/model-registry/l3-fresh-install-pipelinerun.yaml
+  params:
+    - name: module-component
+      value: "odh-model-registry-operator-ci"
+    - name: module-config-dir
+      value: "config/module"
+    - name: target-branch
+      value: "stable"
+    - name: module-definition-path
+      value: "config/module/module.yaml"
+    - name: module-fixture-path
+      value: "config/module/instance.yaml"
+    - name: related-images-template-path
+      value: "config/module/related-images.yaml"
+    - name: nudge-file
+      value: "release-nudge.yaml"
+    - name: module-namespace
+      value: "l3-aihub"
+    - name: platform-tools-image
+      value: "quay.io/stobin/odh-platform-tools:0.3.0"
+    - name: platform-version
+      value: "3.6.0"

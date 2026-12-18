@@ -1,0 +1,943 @@
+# Optional AIHub PR pilot with core TCK and Model Registry smoke. The existing PaC build supplies SNAPSHOT.
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  generateName: aihub-l3-
+  annotations:
+    tekton.dev/auto-cleanup-pvc: 'true'
+  labels:
+    pipelines.appstudio.openshift.io/type: test
+spec:
+  timeouts:
+    pipeline: 1h20m
+    tasks: 1h
+    finally: 20m
+  taskRunTemplate:
+    serviceAccountName: konflux-integration-runner
+  workspaces:
+  - name: source
+    volumeClaimTemplate:
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+  - name: diagnostics
+    emptyDir:
+      sizeLimit: 256Mi
+  pipelineSpec:
+    params:
+    - name: SNAPSHOT
+      type: string
+    - name: module-component
+      type: string
+      default: odh-model-registry-operator-ci
+    - name: module-config-dir
+      type: string
+      default: config/module
+    - name: target-branch
+      type: string
+      default: stable
+    - name: module-definition-path
+      type: string
+      default: config/module/module.yaml
+    - name: module-fixture-path
+      type: string
+      default: config/module/instance.yaml
+    - name: related-images-template-path
+      type: string
+      default: config/module/related-images.yaml
+    - name: nudge-file
+      type: string
+      default: release-nudge.yaml
+    - name: module-namespace
+      type: string
+      default: l3-aihub
+    - name: platform-tools-image
+      type: string
+      default: quay.io/stobin/odh-platform-tools:0.3.0
+    - name: platform-version
+      type: string
+      default: 3.6.0
+    - name: ocp-version
+      type: string
+      default: '4.22'
+    - name: cluster-profile
+      type: string
+      default: aws-konflux-prod
+    - name: compute-node-type
+      type: string
+      default: m5.2xlarge
+    - name: hypershift-node-count
+      type: string
+      default: '3'
+    - name: hosted-management-cluster
+      type: string
+      default: hosted-mgmt2
+    - name: hcp-timeout
+      type: string
+      default: 1h
+    - name: reflective-child-targets
+      type: string
+      description: JSON array of child Deployment targets with namespace, deployment, and container fields.
+      default: '[{"namespace":"l3-aihub","deployment":"model-registry-operator-controller-manager","container":"manager"},{"namespace":"l3-aihub","deployment":"catalog-controller-manager","container":"manager"}]'
+    workspaces:
+    - name: source
+    - name: diagnostics
+    tasks:
+    - name: prepare
+      params:
+      - name: SNAPSHOT
+        value: $(params.SNAPSHOT)
+      - name: module-component
+        value: $(params.module-component)
+      - name: target-branch
+        value: $(params.target-branch)
+      workspaces:
+      - name: source
+        workspace: source
+      taskSpec:
+        params:
+        - name: SNAPSHOT
+        - name: module-component
+        - name: target-branch
+        workspaces:
+        - name: source
+        results:
+        - name: run-l3
+        - name: operator-image
+        - name: operator-image-key
+        steps:
+        - name: validate-and-checkout
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          env:
+          - name: SNAPSHOT
+            value: $(params.SNAPSHOT)
+          - name: COMPONENT
+            value: $(params.module-component)
+          - name: TARGET_BRANCH
+            value: $(params.target-branch)
+          - name: WORKSPACE
+            value: $(workspaces.source.path)
+          - name: TENANT
+            value: $(context.taskRun.namespace)
+          - name: SNAPSHOT_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.labels['appstudio.openshift.io/snapshot']
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ "$TENANT" == open-data-hub-tenant && "$COMPONENT" == odh-model-registry-operator-ci && "$TARGET_BRANCH" == stable ]]
+            [[ "$SNAPSHOT_NAME" =~ ^[a-z0-9][-a-z0-9.]*$ ]]
+            mkdir -p "$WORKSPACE/reports"
+            snapshot=$(oc -n "$TENANT" --request-timeout=15s get snapshot "$SNAPSHOT_NAME" -o json)
+            jq -e --arg component "$COMPONENT" '
+              .spec.application == "opendatahub-builds" and
+              .metadata.labels["appstudio.openshift.io/component"] == $component' <<< "$snapshot" >/dev/null
+            if [[ $(jq -r '.metadata.labels["pac.test.appstudio.openshift.io/event-type"]' <<< "$snapshot") != pull_request ]]; then
+              echo 'Skipping non-PR Snapshot.'
+              printf false > '$(results.run-l3.path)'
+              : > '$(results.operator-image.path)'
+              : > '$(results.operator-image-key.path)'
+              exit 0
+            fi
+            branch=$(jq -er '.metadata.annotations["build.appstudio.redhat.com/target_branch"] | ltrimstr("refs/heads/")' <<< "$snapshot")
+            [[ "$branch" == "$TARGET_BRANCH" ]]
+            component() {
+              jq -ce --arg component "$COMPONENT" '
+                [.components[] | select(.name == $component) | {containerImage, source: .source.git}]
+                | if length == 1 then .[0] else error("Expected one Model Registry Operator component") end'
+            }
+            selected=$(component <<< "$SNAPSHOT")
+            [[ "$selected" == $(jq -c .spec <<< "$snapshot" | component) ]]
+            repository=$(jq -er '.source.url | sub("\\.git$"; "")' <<< "$selected")
+            [[ "$repository" == https://github.com/opendatahub-io/model-registry-operator ]]
+            revision=$(jq -er '.source.revision | select(test("^[a-f0-9]{40}$"))' <<< "$selected")
+            image=$(jq -er '.containerImage | select(test("^quay\\.io/opendatahub/model-registry-operator@sha256:[a-f0-9]{64}$"))' <<< "$selected")
+            mkdir "$WORKSPACE/repo"
+            cd "$WORKSPACE/repo"
+            git init -q
+            git fetch -q --depth=1 "$repository" "$revision"
+            git checkout -q --detach FETCH_HEAD
+            [[ $(git rev-parse HEAD) == "$revision" ]]
+            printf 'Validated %s at %s\nCandidate image: %s\n' "$repository" "$revision" "$image"
+            printf '%s' "$image" > '$(results.operator-image.path)'
+            printf '%s' RELATED_IMAGE_ODH_MODEL_REGISTRY_OPERATOR_IMAGE > '$(results.operator-image-key.path)'
+            printf true > '$(results.run-l3.path)'
+    - name: resolve-related-images
+      when: &id001
+      - input: $(tasks.prepare.results.run-l3)
+        operator: in
+        values:
+        - 'true'
+      params:
+      - name: operator-image
+        value: $(tasks.prepare.results.operator-image)
+      - name: operator-image-key
+        value: $(tasks.prepare.results.operator-image-key)
+      - name: module-config-dir
+        value: $(params.module-config-dir)
+      - name: module-definition-path
+        value: $(params.module-definition-path)
+      - name: names-file
+        value: $(params.related-images-template-path)
+      - name: nudge-file
+        value: $(params.nudge-file)
+      workspaces:
+      - name: source
+        workspace: source
+      taskSpec:
+        params:
+        - name: operator-image
+        - name: operator-image-key
+        - name: module-config-dir
+        - name: module-definition-path
+        - name: names-file
+        - name: nudge-file
+        workspaces:
+        - name: source
+        steps:
+        - name: resolve
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          workingDir: $(workspaces.source.path)/repo
+          env:
+          - name: OPERATOR_IMAGE
+            value: $(params.operator-image)
+          - name: OPERATOR_IMAGE_KEY
+            value: $(params.operator-image-key)
+          - name: CONFIG_DIR
+            value: $(params.module-config-dir)
+          - name: MODULE_DEFINITION
+            value: $(params.module-definition-path)
+          - name: IMAGE_NAMES
+            value: $(params.names-file)
+          - name: NUDGE_FILE
+            value: $(params.nudge-file)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ "$OPERATOR_IMAGE_KEY" =~ ^[A-Z][A-Z0-9_]*$ ]]
+            # Invoke the pinned Python yq package explicitly to avoid resolving a different yq binary.
+            for file in "$IMAGE_NAMES" "$MODULE_DEFINITION" "$NUDGE_FILE"; do
+              [[ -f "$file" && ! -L "$file" ]]
+            done
+            [[ -d "$CONFIG_DIR" && ! -L "$CONFIG_DIR" ]]
+            for output in "$CONFIG_DIR/.resolved-related-images.yaml" "$CONFIG_DIR/.resolved-nudge.json"; do
+              [[ ! -e "$output" && ! -L "$output" ]]
+            done
+            names=$(python3 -m yq -c '[.relatedImages[]?.name]' "$IMAGE_NAMES")
+            definition_names=$(python3 -m yq -c '[.spec.relatedImages[]?]' "$MODULE_DEFINITION")
+            controller_image=$(python3 -m yq -r '.spec.controller.deployment.container.image' "$MODULE_DEFINITION")
+            [[ "$controller_image" == "{{${OPERATOR_IMAGE_KEY}}}" ]]
+            jq -e --argjson names "$names" --argjson definition_names "$definition_names" \
+              --arg key "$OPERATOR_IMAGE_KEY" --arg image "$OPERATOR_IMAGE" '
+              def pinned: type == "string" and test("^[^[:space:]@]+@sha256:[a-f0-9]{64}$");
+              if ($names | length != (unique | length)) then error("Duplicate related-image name")
+              elif ($names | sort) != ($definition_names | sort) then error("related-images.yaml names must match module.yaml spec.relatedImages")
+              elif ($image | pinned | not) then error("Snapshot image must be digest-pinned")
+              elif type != "object" then error("Nudge input must be an image mapping")
+              elif ($names | index($key)) == null then . + {($key): $image}
+              elif .[$key] != ("{{" + $key + "}}") then error("Nudge file must declare the Snapshot image key as a self-reference")
+              else .[$key] = $image
+              end
+              | . as $pins
+              | ($names + (if ($names | index($key)) == null then [$key] else [] end)) as $keys
+              | {relatedImages: [$keys[] | . as $name |
+                  if ($pins[$name] | pinned) then {name: $name, value: $pins[$name]}
+                  else error("Missing or unpinned image source: " + $name) end]}
+            ' "$NUDGE_FILE" > "$CONFIG_DIR/.resolved-related-images.yaml"
+            jq -e '.relatedImages | map({key: .name, value: .value}) | from_entries' \
+              "$CONFIG_DIR/.resolved-related-images.yaml" > "$CONFIG_DIR/.resolved-nudge.json"
+    - name: provision-hcp
+      runAfter:
+      - resolve-related-images
+      when: *id001
+      taskRef:
+        resolver: git
+        params:
+        - name: url
+          value: https://github.com/openshift/konflux-tasks
+        - name: revision
+          value: 9751a2028f2b3b88e4204d5c42de8eda4ebb466f
+        - name: pathInRepo
+          value: tasks/provision-ephemeral-cluster/0.1/provision-ephemeral-cluster.yaml
+      params:
+      - name: ownerName
+        value: $(context.pipelineRun.name)
+      - name: ownerUid
+        value: $(context.pipelineRun.uid)
+      - name: workflow
+        value: hypershift-hostedcluster-workflow
+      - name: clusterProfile
+        value: $(params.cluster-profile)
+      - name: releases
+        value: '{"latest":{"release":{"channel":"stable","version":"$(params.ocp-version)","architecture":"multi"}}}'
+      - name: timeout
+        value: $(params.hcp-timeout)
+      - name: env
+        value: '{"COMPUTE_NODE_TYPE":"$(params.compute-node-type)","HYPERSHIFT_NODE_COUNT":"$(params.hypershift-node-count)","HOSTED_MANAGEMENT_CLUSTER":"$(params.hosted-management-cluster)"}'
+    - name: deploy-module
+      when: *id001
+      params:
+      - &id003
+        name: credentials-secret
+        value: $(tasks.provision-hcp.results.secretRef)
+      - &id004
+        name: module-definition-path
+        value: $(params.module-definition-path)
+      - name: module-config-dir
+        value: $(params.module-config-dir)
+      - name: module-fixture-path
+        value: $(params.module-fixture-path)
+      - name: related-images-template-path
+        value: $(params.related-images-template-path)
+      - name: module-namespace
+        value: $(params.module-namespace)
+      - name: platform-tools-image
+        value: $(params.platform-tools-image)
+      - name: platform-version
+        value: $(params.platform-version)
+      workspaces:
+      - &id005
+        name: source
+        workspace: source
+      taskSpec:
+        params:
+        - name: credentials-secret
+        - name: module-definition-path
+        - name: module-config-dir
+        - name: module-fixture-path
+        - name: related-images-template-path
+        - name: module-namespace
+        - name: platform-tools-image
+        - name: platform-version
+        volumes:
+        - name: hcp-credentials
+          secret:
+            secretName: $(params.credentials-secret)
+        workspaces:
+        - name: source
+        steps:
+        - name: lint
+          image: $(params.platform-tools-image)
+          env:
+          - name: CONFIG_DIR
+            value: $(params.module-config-dir)
+          - name: RELATED_IMAGE_NAMES
+            value: $(params.related-images-template-path)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            odh-platform-tools module lint --config-dir "$CONFIG_DIR" \
+              --nudge-file "$CONFIG_DIR/.resolved-nudge.json" --related-images-file "$RELATED_IMAGE_NAMES"
+          workingDir: $(workspaces.source.path)/repo
+        - name: prepare-handshake
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          volumeMounts: &id002
+          - name: hcp-credentials
+            mountPath: /hcp
+            readOnly: true
+          env:
+          - name: KUBECONFIG
+            value: /hcp/kubeconfig
+          - name: MODULE_NAMESPACE
+            value: $(params.module-namespace)
+          - name: MODULE_FIXTURE
+            value: $(params.module-fixture-path)
+          - name: PLATFORM_VERSION
+            value: $(params.platform-version)
+          - name: REPORT_DIR
+            value: $(workspaces.source.path)/reports
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ "$MODULE_NAMESPACE" == l3-aihub && "$PLATFORM_VERSION" == 3.6.0 ]]
+            test -s "$KUBECONFIG"
+            fixture=$(python3 -m yq -c . "$MODULE_FIXTURE")
+            jq -e --arg ns "$MODULE_NAMESPACE" '
+              .apiVersion == "components.platform.opendatahub.io/v1alpha1" and .kind == "AIHub" and
+              .metadata.name == "default-aihub" and (.metadata.namespace // "") == "" and
+              .spec.applicationNamespace == $ns and .spec.instancesNamespace == "l3-model-registries"' <<< "$fixture" >/dev/null
+            namespaces=$(oc --request-timeout=10s get namespaces "$MODULE_NAMESPACE" l3-model-registries --ignore-not-found -o name)
+            [[ -z "$namespaces" ]]
+            crds=$(oc --request-timeout=10s get crd aihubs.components.platform.opendatahub.io \
+              catalogs.aihub.opendatahub.io modelregistries.modelregistry.opendatahub.io \
+              platformmoduledefinitions.config.opendatahub.io --ignore-not-found -o name)
+            [[ -z "$crds" ]]
+            rbac=$(oc --request-timeout=10s get clusterroles,clusterrolebindings -o name)
+            if grep -E '/(aihub|model-catalog|model-registry)-' <<< "$rbac"; then
+              echo "Existing cluster RBAC may collide with the rehearsal" >&2
+              exit 1
+            fi
+            oc create namespace "$MODULE_NAMESPACE"
+            touch "$REPORT_DIR/namespace-created"
+            # Exercise the released controller without modifying it. Platform Tools also creates odh-aihub-config.
+            oc -n "$MODULE_NAMESPACE" create configmap odh-modelregistry-config --from-literal="platformVersion=$PLATFORM_VERSION"
+            touch "$REPORT_DIR/deploy-started"
+          workingDir: $(workspaces.source.path)/repo
+        - name: deploy
+          image: $(params.platform-tools-image)
+          volumeMounts: *id002
+          env:
+          - name: KUBECONFIG
+            value: /hcp/kubeconfig
+          - name: CONFIG_DIR
+            value: $(params.module-config-dir)
+          - name: MODULE_DEFINITION
+            value: $(params.module-definition-path)
+          - name: MODULE_FIXTURE
+            value: $(params.module-fixture-path)
+          - name: IMAGE_NAMES
+            value: $(params.related-images-template-path)
+          - name: MODULE_NAMESPACE
+            value: $(params.module-namespace)
+          - name: PLATFORM_VERSION
+            value: $(params.platform-version)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            odh-platform-tools module deploy --config-dir "$CONFIG_DIR" --config "$MODULE_DEFINITION" \
+              --instance "$MODULE_FIXTURE" --nudge-file "$CONFIG_DIR/.resolved-nudge.json" \
+              --related-images-file "$IMAGE_NAMES" --namespace "$MODULE_NAMESPACE" \
+              --platform-version "$PLATFORM_VERSION" --wait --wait-timeout 4m --timeout 6m
+          workingDir: $(workspaces.source.path)/repo
+      runAfter:
+      - provision-hcp
+      timeout: 8m
+    - name: core-tck
+      timeout: 10m
+      runAfter:
+      - deploy-module
+      when: *id001
+      params:
+      - *id003
+      - *id004
+      - name: module-fixture-path
+        value: $(params.module-fixture-path)
+      - name: operator-image
+        value: $(tasks.prepare.results.operator-image)
+      - name: operator-image-key
+        value: $(tasks.prepare.results.operator-image-key)
+      - name: reflective-child-targets
+        value: $(params.reflective-child-targets)
+      - name: module-config-dir
+        value: $(params.module-config-dir)
+      - name: module-namespace
+        value: $(params.module-namespace)
+      - name: platform-tools-image
+        value: $(params.platform-tools-image)
+      - name: platform-version
+        value: $(params.platform-version)
+      workspaces:
+      - *id005
+      taskSpec:
+        params:
+        - name: credentials-secret
+        - name: module-definition-path
+        - name: module-fixture-path
+        - name: operator-image
+        - name: operator-image-key
+        - name: reflective-child-targets
+        - name: module-config-dir
+        - name: module-namespace
+        - name: platform-tools-image
+        - name: platform-version
+        volumes:
+        - name: hcp-credentials
+          secret:
+            secretName: $(params.credentials-secret)
+        workspaces:
+        - name: source
+        steps:
+        - name: wait-for-module-instance
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          timeout: 2m20s
+          volumeMounts: &id006
+          - name: hcp-credentials
+            mountPath: /hcp
+            readOnly: true
+          env:
+          - &id007
+            name: KUBECONFIG
+            value: /hcp/kubeconfig
+          - &id008
+            name: MODULE_DEFINITION
+            value: $(workspaces.source.path)/repo/$(params.module-definition-path)
+          - name: MODULE_FIXTURE_PATH
+            value: $(params.module-fixture-path)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ -n "$MODULE_FIXTURE_PATH" ]] || exit 0
+            test -s "$KUBECONFIG"
+            definition=$(oc --request-timeout=8s create --dry-run=client --validate=false -f "$MODULE_DEFINITION" -o json)
+            target=$(jq -er '
+              .spec.instance | [.type.kind, .type.version, .type.group, .name]
+              | select(all(.[]; type == "string" and length > 0))
+              | [(.[0:3] | join(".") | ascii_downcase), .[3]] | @tsv
+            ' <<< "$definition")
+            read -r resource instance_name <<< "$target"
+            deadline=$((SECONDS + 120))
+            last_instance=
+            while (( SECONDS < deadline )); do
+              if instance=$(oc --request-timeout=8s get "$resource" "$instance_name" -o json); then
+                last_instance=$instance
+                if jq -e '
+                  .metadata.generation as $generation
+                  | ($generation | type) == "number" and .status.observedGeneration == $generation
+                  and .status.phase == "Ready"
+                  and any(.status.conditions[]?; .type == "Ready" and .status == "True")
+                  and any(.status.conditions[]?; .type == "ProvisioningSucceeded" and .status == "True")
+                ' <<< "$instance" >/dev/null; then
+                  printf '%s %s is ready at its current generation.\n' "$resource" "$instance_name"
+                  exit 0
+                fi
+              fi
+              sleep 3
+            done
+            printf 'Timed out waiting for %s %s to reconcile.\n' "$resource" "$instance_name" >&2
+            if [[ -n "$last_instance" ]]; then
+              jq '{generation: .metadata.generation, observedGeneration: .status.observedGeneration,
+                phase: .status.phase, conditions: [.status.conditions[]? | {type, status, reason}]}' \
+                <<< "$last_instance" >&2
+            fi
+            exit 1
+        - name: verify-image-overrides
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          timeout: 2m
+          volumeMounts: *id006
+          env:
+          - *id007
+          - *id008
+          - name: MODULE_NAMESPACE
+            value: $(params.module-namespace)
+          - name: OPERATOR_IMAGE
+            value: $(params.operator-image)
+          - name: OPERATOR_IMAGE_KEY
+            value: $(params.operator-image-key)
+          - name: CHILD_TARGETS
+            value: $(params.reflective-child-targets)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            definition=$(oc --request-timeout=8s create --dry-run=client --validate=false -f "$MODULE_DEFINITION" -o json)
+            target=$(jq -er '.spec.controller.deployment | [.name, .container.name] | @tsv' <<< "$definition")
+            read -r parent container <<< "$target"
+            parent_spec=$(oc --request-timeout=8s -n "$MODULE_NAMESPACE" get deployment "$parent" -o json)
+            parent_container=$(jq -ce --arg name "$container" '.spec.template.spec.containers[] | select(.name == $name)' <<< "$parent_spec")
+            parent_image=$(jq -er '.image' <<< "$parent_container")
+            printf 'Snapshot: %s\nParent image: %s\n' "$OPERATOR_IMAGE" "$parent_image"
+            [[ "$parent_image" == "$OPERATOR_IMAGE" ]]
+            is_related_image=$(jq -r --arg key "$OPERATOR_IMAGE_KEY" '
+              if (.spec.relatedImages // []) | index($key) then "true" else "false" end
+            ' <<< "$definition")
+            if [[ "$is_related_image" == "true" ]]; then
+              parent_env=$(jq -er --arg key "$OPERATOR_IMAGE_KEY" '.env[]? | select(.name == $key) | .value' <<< "$parent_container")
+              printf 'Parent env: %s\n' "$parent_env"
+              [[ "$parent_env" == "$OPERATOR_IMAGE" ]]
+            fi
+
+            targets=$(jq -er '
+              if type == "array" and all(.[]; [.namespace, .deployment, .container] |
+                all(.[]; type == "string" and test("^[a-z0-9][a-z0-9.-]*$")))
+              then map([.namespace, .deployment, .container] | @tsv) | join("\n")
+              else error("Invalid reflective child targets") end
+            ' <<< "$CHILD_TARGETS")
+            [[ -n "$targets" ]] || exit 0
+            while read -r namespace deployment container; do
+              child=$(oc --request-timeout=8s -n "$namespace" get deployment "$deployment" -o json)
+              image=$(jq -er --arg name "$container" '.spec.template.spec.containers[] | select(.name == $name) | .image' <<< "$child")
+              printf 'Child %s/%s (%s) image: %s\n' "$namespace" "$deployment" "$container" "$image"
+              [[ "$image" == "$OPERATOR_IMAGE" ]]
+              selector=$(jq -er '.spec.selector.matchLabels | to_entries | map("\(.key)=\(.value)") | join(",") | select(length > 0)' <<< "$child")
+              oc --request-timeout=8s -n "$namespace" get pods -l "$selector" -o json |
+                jq -er --arg name "$container" --arg image "$OPERATOR_IMAGE" '
+                  [.items[] | select(.metadata.deletionTimestamp == null)
+                   | select(any(.spec.containers[]?; .name == $name and .image == $image))
+                   | .status.containerStatuses[]?
+                   | select(.name == $name and .ready and (.imageID | length > 0)) | .imageID]
+                  | select(length > 0) | .[] | "Child runtime imageID: " + .
+                '
+            done <<< "$targets"
+        - name: run-core-tck
+          image: $(params.platform-tools-image)
+          volumeMounts: *id006
+          env:
+          - *id007
+          - *id008
+          - name: RESOLVED_IMAGES
+            value: $(workspaces.source.path)/repo/$(params.module-config-dir)/.resolved-related-images.yaml
+          - name: REPORT_DIR
+            value: $(workspaces.source.path)/reports/core-tck
+          - name: MODULE_NAMESPACE
+            value: $(params.module-namespace)
+          - name: PLATFORM_VERSION
+            value: $(params.platform-version)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            test -s "$KUBECONFIG"
+            mkdir -p "$REPORT_DIR/diagnostics"
+            odh-platform-tools module test \
+              --config "$MODULE_DEFINITION" \
+              --related-images-file "$RESOLVED_IMAGES" \
+              --namespace "$MODULE_NAMESPACE" \
+              --expected-platform-version "$PLATFORM_VERSION" \
+              --expected-platform-type OpenDataHub \
+              --diagnostics-dir "$REPORT_DIR/diagnostics" \
+              --junit-output "$REPORT_DIR/junit.xml" \
+              --timeout 5m \
+              --output json | tee "$REPORT_DIR/results.json"
+            test -s "$REPORT_DIR/junit.xml"
+    - name: shift-left
+      runAfter:
+      - core-tck
+      when:
+      - input: $(tasks.prepare.results.run-l3)
+        operator: in
+        values:
+        - 'true'
+      taskRef:
+        resolver: git
+        params:
+        - name: url
+          value: https://github.com/opendatahub-io/odh-konflux-central.git
+        - name: revision
+          value: e81ef95706779a5b98bd1d06531232b656fe2535
+        - name: pathInRepo
+          value: integration-tests/model-registry/shift-left-task.yaml
+      params:
+      - *id003
+      workspaces:
+      - &id010
+        name: test-reports
+        workspace: source
+        subPath: reports
+      timeout: 9m
+    finally:
+    - name: collect-reclaim-and-report
+      when:
+      - input: $(tasks.provision-hcp.status)
+        operator: in
+        values:
+        - Succeeded
+      params:
+      - *id003
+      - name: claim
+        value: $(tasks.provision-hcp.results.testPlatformClusterClaimName)
+      - name: claim-namespace
+        value: $(tasks.provision-hcp.results.testPlatformClusterClaimNamespace)
+      - name: owner-uid
+        value: $(context.pipelineRun.uid)
+      - name: pipeline-status
+        value: $(tasks.status)
+      - name: deploy-status
+        value: $(tasks.deploy-module.status)
+      - name: core-tck-status
+        value: $(tasks.core-tck.status)
+      - name: shift-left-status
+        value: $(tasks.shift-left.status)
+      - name: module-namespace
+        value: $(params.module-namespace)
+      - name: platform-tools-image
+        value: $(params.platform-tools-image)
+      workspaces:
+      - *id010
+      - name: diagnostics
+        workspace: diagnostics
+      taskSpec:
+        params:
+        - name: credentials-secret
+        - name: claim
+        - name: claim-namespace
+        - name: owner-uid
+        - name: pipeline-status
+        - name: deploy-status
+        - name: core-tck-status
+        - name: shift-left-status
+        - name: module-namespace
+        - name: platform-tools-image
+        workspaces:
+        - name: test-reports
+          readOnly: true
+        - name: diagnostics
+        volumes:
+        - name: hcp-credentials
+          secret:
+            secretName: $(params.credentials-secret)
+            optional: true
+        steps:
+        - name: capture-rollout
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          volumeMounts: *id002
+          env:
+          - name: KUBECONFIG
+            value: /hcp/kubeconfig
+          - name: PIPELINE_STATUS
+            value: $(params.pipeline-status)
+          - name: MODULE_NAMESPACE
+            value: $(params.module-namespace)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ "$PIPELINE_STATUS" == Failed && -s "$KUBECONFIG" ]] || exit 0
+            oc --request-timeout=8s get aihub default-aihub -o json | jq '{generation:.metadata.generation,status:.status}' || true
+            for ns in "$MODULE_NAMESPACE" l3-model-registries; do
+              oc --request-timeout=8s -n "$ns" get deployments,statefulsets,pods,pvc -o wide || true
+              oc --request-timeout=8s -n "$ns" get events --sort-by=.lastTimestamp | tail -40 || true
+              oc --request-timeout=8s -n "$ns" get pods -o name | while read -r pod; do
+                for previous in '' '--previous'; do
+                  oc --request-timeout=8s -n "$ns" logs "$pod" ${previous:+--previous} \
+                    --all-containers --prefix --tail=60 --limit-bytes=32768 --pod-running-timeout=3s || true
+                done
+              done || true
+            done
+          timeout: 2m
+          onError: continue
+        - name: must-gather-on-failure
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          volumeMounts: *id002
+          env:
+          - name: KUBECONFIG
+            value: /hcp/kubeconfig
+          - name: PIPELINE_STATUS
+            value: $(params.pipeline-status)
+          - name: DIAGNOSTICS_DIR
+            value: $(workspaces.diagnostics.path)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ "$PIPELINE_STATUS" == Failed && -s "$KUBECONFIG" ]] || exit 0
+            # Retain the collector log, not the full cluster archive, in tenant-visible task logs.
+            oc adm must-gather --timeout=3m --dest-dir="$DIAGNOSTICS_DIR/openshift" \
+              > "$DIAGNOSTICS_DIR/must-gather.log" 2>&1 || echo 'Must-gather did not finish.'
+            tail -60 "$DIAGNOSTICS_DIR/must-gather.log"
+          timeout: 4m
+          onError: continue
+        - name: publish-junit-to-task-log
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          env:
+          - name: REPORT
+            value: $(workspaces.test-reports.path)/core-tck/junit.xml
+          - name: CORE_STATUS
+            value: $(params.core-tck-status)
+          - name: DEPLOY_STATUS
+            value: $(params.deploy-status)
+          - name: SHIFT_STATUS
+            value: $(params.shift-left-status)
+          - name: SHIFT_REPORT
+            value: $(workspaces.test-reports.path)/shift-left/junit.xml
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            printf 'Deploy: %s; core TCK: %s; shift-left: %s\n' "$DEPLOY_STATUS" "$CORE_STATUS" "$SHIFT_STATUS"
+            publish() {
+              local suite="$1" report="$2" status="$3"
+              if [[ -f "$report" && ! -L "$report" ]] && (( $(wc -c < "$report") <= 1048576 )); then
+                printf '%s JUnit:\n' "$suite"
+                cat -- "$report"
+              elif [[ "$status" == Succeeded ]]; then
+                printf 'Missing or oversized %s JUnit report\n' "$suite" >&2
+                return 1
+              fi
+              return 0
+            }
+            publish 'core TCK' "$REPORT" "$CORE_STATUS"
+            publish 'shift-left' "$SHIFT_REPORT" "$SHIFT_STATUS"
+          timeout: 1m
+          onError: continue
+        - name: capture-storage
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          volumeMounts: *id002
+          env:
+          - name: KUBECONFIG
+            value: /hcp/kubeconfig
+          - name: MODULE_NAMESPACE
+            value: $(params.module-namespace)
+          - name: REPORT_DIR
+            value: $(workspaces.test-reports.path)
+          - name: DIAGNOSTICS_DIR
+            value: $(workspaces.diagnostics.path)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ -f "$REPORT_DIR/deploy-started" ]] || exit 0
+            oc --request-timeout=10s get pvc -A -o json |
+              jq -r --arg ns "$MODULE_NAMESPACE" '.items[]
+                | select(.metadata.namespace == $ns or .metadata.namespace == "l3-model-registries")
+                | .spec.volumeName // empty' > "$DIAGNOSTICS_DIR/pvs.tmp"
+            mv "$DIAGNOSTICS_DIR/pvs.tmp" "$DIAGNOSTICS_DIR/pvs"
+          timeout: 1m
+          onError: continue
+        - name: cleanup-smoke-fixture
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          volumeMounts: *id002
+          env:
+          - name: KUBECONFIG
+            value: /hcp/kubeconfig
+          - name: REPORT_DIR
+            value: $(workspaces.test-reports.path)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ -f "$REPORT_DIR/shift-left/fixture-created" ]] || exit 0
+            # The smoke normally cleans up itself. Retry the same named fixture if the task was interrupted.
+            oc -n l3-model-registries delete modelregistry shift-left-model-registry --ignore-not-found --timeout=60s
+            oc -n l3-model-registries delete pvc shift-left-model-registry-postgres-storage --ignore-not-found --timeout=45s
+          timeout: 2m
+          onError: continue
+        - name: undeploy-module
+          image: $(params.platform-tools-image)
+          volumeMounts: *id002
+          env:
+          - name: KUBECONFIG
+            value: /hcp/kubeconfig
+          - name: REPORT_DIR
+            value: $(workspaces.test-reports.path)
+          - name: DIAGNOSTICS_DIR
+            value: $(workspaces.diagnostics.path)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ -f "$REPORT_DIR/deploy-started" ]] || exit 0
+            # AIHub owns the Catalog; leave the controllers running until the instance finalizers finish.
+            odh-platform-tools module undeploy aihub --timeout 3m
+          timeout: 4m
+          onError: continue
+        - name: cleanup-and-verify
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          volumeMounts: *id002
+          env:
+          - name: KUBECONFIG
+            value: /hcp/kubeconfig
+          - name: MODULE_NAMESPACE
+            value: $(params.module-namespace)
+          - name: REPORT_DIR
+            value: $(workspaces.test-reports.path)
+          - name: DIAGNOSTICS_DIR
+            value: $(workspaces.diagnostics.path)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ -f "$REPORT_DIR/namespace-created" ]] || { touch "$DIAGNOSTICS_DIR/cleanup-ok"; exit 0; }
+            crds=(aihubs.components.platform.opendatahub.io catalogs.aihub.opendatahub.io
+              modelregistries.modelregistry.opendatahub.io platformmoduledefinitions.config.opendatahub.io)
+            if [[ -f "$REPORT_DIR/deploy-started" ]]; then
+              for crd in "${crds[@]}"; do
+                existing=$(oc --request-timeout=8s get crd "$crd" --ignore-not-found -o name)
+                if [[ -n "$existing" ]]; then
+                  instances=$(oc --request-timeout=8s get "$crd" -A -o name)
+                  [[ -z "$instances" ]]
+                fi
+              done
+              oc delete crd "${crds[@]}" --ignore-not-found --timeout=60s
+              oc delete namespace l3-model-registries --ignore-not-found --timeout=45s
+            fi
+            oc delete namespace "$MODULE_NAMESPACE" --ignore-not-found --timeout=45s
+            namespaces=$(oc --request-timeout=8s get namespace "$MODULE_NAMESPACE" l3-model-registries --ignore-not-found -o name)
+            [[ -z "$namespaces" ]]
+            remaining=$(oc --request-timeout=8s get crd "${crds[@]}" --ignore-not-found -o name)
+            [[ -z "$remaining" ]]
+            rbac=$(oc --request-timeout=8s get clusterroles,clusterrolebindings -o name)
+            if grep -E '/(aihub|model-catalog|model-registry)-' <<< "$rbac"; then exit 1; fi
+            if [[ -f "$REPORT_DIR/deploy-started" ]]; then
+              while IFS= read -r pv; do
+                [[ -n "$pv" ]] || continue
+                remaining=$(oc --request-timeout=8s get "pv/$pv" --ignore-not-found -o name)
+                [[ -z "$remaining" ]] || oc wait --for=delete "pv/$pv" --timeout=30s
+              done < "$DIAGNOSTICS_DIR/pvs"
+            fi
+            touch "$DIAGNOSTICS_DIR/cleanup-ok"
+          timeout: 3m
+          onError: continue
+        - name: reclaim-owned-hcp
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          env:
+          - name: CLAIM
+            value: $(params.claim)
+          - name: CLAIM_NAMESPACE
+            value: $(params.claim-namespace)
+          - name: OWNER_UID
+            value: $(params.owner-uid)
+          - name: DIAGNOSTICS_DIR
+            value: $(workspaces.diagnostics.path)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ "$CLAIM_NAMESPACE" == open-data-hub-tenant && -n "$CLAIM" && -n "$OWNER_UID" ]]
+            resource=testplatformclusters.ci.openshift.org
+            claim=$(oc -n "$CLAIM_NAMESPACE" --request-timeout=10s get "$resource" "$CLAIM" --ignore-not-found -o json)
+            if [[ -n "$claim" ]]; then
+              jq -e --arg uid "$OWNER_UID" 'any(.metadata.ownerReferences[]?; .kind == "PipelineRun" and .uid == $uid)' <<< "$claim" >/dev/null
+              oc -n "$CLAIM_NAMESPACE" --request-timeout=10s delete "$resource" "$CLAIM" --ignore-not-found --wait=false
+              echo "Reclamation requested for $CLAIM."
+            fi
+            if [[ ! -f "$DIAGNOSTICS_DIR/cleanup-ok" ]]; then
+              echo 'Module cleanup was not verified; see cleanup task logs.' >&2
+              exit 1
+            fi
+          timeout: 2m
+    - name: reclaim-after-provision-failure
+      when:
+      - input: $(tasks.provision-hcp.status)
+        operator: in
+        values:
+        - Failed
+      params:
+      - name: claim-namespace
+        value: $(context.pipelineRun.namespace)
+      - name: owner-uid
+        value: $(context.pipelineRun.uid)
+      taskSpec:
+        params:
+        - name: claim-namespace
+        - name: owner-uid
+        steps:
+        - name: delete-owned-claims
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          timeout: 2m
+          env:
+          - name: CLAIM_NAMESPACE
+            value: $(params.claim-namespace)
+          - name: OWNER_UID
+            value: $(params.owner-uid)
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            [[ -n "$CLAIM_NAMESPACE" && -n "$OWNER_UID" ]]
+            resource=testplatformclusters.ci.openshift.org
+
+            # The provisioning task can create a claim before emitting results.
+            claims=$(oc -n "$CLAIM_NAMESPACE" --request-timeout=15s get "$resource" -o json |
+              jq -r --arg uid "$OWNER_UID" '
+                .items[] | select(any(.metadata.ownerReferences[]?;
+                  .kind == "PipelineRun" and .uid == $uid)) | .metadata.name
+              ')
+            while IFS= read -r claim; do
+              [[ -n "$claim" ]] || continue
+              current=$(oc -n "$CLAIM_NAMESPACE" --request-timeout=15s get "$resource" "$claim" --ignore-not-found -o json)
+              [[ -n "$current" ]] || continue
+              jq -e --arg uid "$OWNER_UID" 'any(.metadata.ownerReferences[]?;
+                .kind == "PipelineRun" and .uid == $uid)' <<< "$current" >/dev/null
+              oc -n "$CLAIM_NAMESPACE" --request-timeout=15s delete "$resource" "$claim" --ignore-not-found --wait=false
+            done <<< "$claims"
+    - name: report-without-hcp
+      when:
+      - input: $(tasks.provision-hcp.status)
+        operator: notin
+        values:
+        - Succeeded
+      - input: $(tasks.status)
+        operator: in
+        values:
+        - Failed
+      taskSpec:
+        steps:
+        - name: report-early-failure
+          image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          script: |
+            #!/usr/bin/env bash
+            set -euo pipefail
+            echo "L3 failed before HCP was ready. See prepare, image resolution, and provisioning task logs."

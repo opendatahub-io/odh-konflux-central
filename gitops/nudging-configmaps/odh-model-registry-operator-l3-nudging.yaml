@@ -1,0 +1,10 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: odh-model-registry-operator-l3-nudging
+  namespace: open-data-hub-tenant
+data:
+  fileMatch: '^release-nudge\.yaml$'
+  automerge: "false"
+  platformAutomerge: "false"
