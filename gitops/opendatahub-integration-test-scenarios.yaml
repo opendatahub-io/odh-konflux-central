@@ -86,7 +86,7 @@ spec:
       - name: url
         value: https://github.com/opendatahub-io/odh-konflux-central.git
       - name: revision
-        value: "100929945ad2434a28fe5de6d78067f031092ea8"
+        value: main
       - name: pathInRepo
         value: integration-tests/model-registry/l3-fresh-install-pipelinerun.yaml
   params:
