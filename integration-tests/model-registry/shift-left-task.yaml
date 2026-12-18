@@ -1,0 +1,119 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: model-registry-l3-shift-left
+spec:
+  params:
+  - name: credentials-secret
+  volumes:
+  - name: hcp-credentials
+    secret:
+      secretName: $(params.credentials-secret)
+  workspaces:
+  - name: test-reports
+  steps:
+  - name: registry-smoke
+    # Follow the team's official stable channel without a GitOps pin update.
+    image: quay.io/opendatahub/model-registry-testops:stable
+    imagePullPolicy: Always
+    volumeMounts:
+    - name: hcp-credentials
+      mountPath: /hcp
+      readOnly: true
+    env:
+    - name: KUBECONFIG
+      value: /hcp/kubeconfig
+    - name: ARTIFACT_DIR
+      value: $(workspaces.test-reports.path)/shift-left
+    script: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      mkdir -p "$ARTIFACT_DIR"
+      fixture=shift-left-model-registry
+      registry_namespace=
+      forward_pid=
+      fixture_created=false
+      finish() {
+        local result=$? failure='' failures=0 pv=''
+        trap - EXIT
+        if [[ -n "$forward_pid" ]]; then
+          kill "$forward_pid" 2>/dev/null || true
+          wait "$forward_pid" 2>/dev/null || true
+        fi
+        if [[ "$fixture_created" == true ]]; then
+          pv=$(kubectl -n "$registry_namespace" --request-timeout=10s get pvc "$fixture-postgres-storage" --ignore-not-found -o jsonpath='{.spec.volumeName}') || result=1
+          kubectl -n "$registry_namespace" delete modelregistry "$fixture" --ignore-not-found --timeout=90s || result=1
+          kubectl -n "$registry_namespace" delete pvc "$fixture-postgres-storage" --ignore-not-found --timeout=60s || result=1
+          if [[ -n "$pv" ]]; then
+            kubectl wait --for=delete "pv/$pv" --timeout=30s || result=1
+          fi
+        fi
+        if (( result != 0 )); then
+          failures=1
+          failure='<failure message="Registry smoke or fixture cleanup failed; see the task log."/>'
+          if [[ -f "$ARTIFACT_DIR/port-forward.log" ]]; then cat "$ARTIFACT_DIR/port-forward.log"; fi
+        fi
+        printf '<testsuite name="model-registry-functional" tests="1" failures="%s"><testcase name="create-and-read-registered-model">%s</testcase></testsuite>\n' \
+          "$failures" "$failure" > "$ARTIFACT_DIR/junit.xml"
+        exit "$result"
+      }
+      trap finish EXIT
+      trap 'exit 130' INT TERM
+      command -v kubectl
+      command -v python3
+      [[ -s "$KUBECONFIG" ]]
+      registry_namespace=$(kubectl --request-timeout=10s get aihubs.components.platform.opendatahub.io default-aihub \
+        -o jsonpath='{.spec.instancesNamespace}')
+      [[ "$registry_namespace" == l3-model-registries ]]
+      existing=$(kubectl -n "$registry_namespace" --request-timeout=10s get pvc "$fixture-postgres-storage" --ignore-not-found -o name)
+      [[ -z "$existing" ]]
+      kubectl -n "$registry_namespace" --request-timeout=10s create -f - <<'MANIFEST'
+      apiVersion: modelregistry.opendatahub.io/v1beta1
+      kind: ModelRegistry
+      metadata:
+        name: shift-left-model-registry
+      spec:
+        postgres:
+          generateDeployment: true
+        rest:
+          port: 8080
+        grpc:
+          port: 9090
+      MANIFEST
+      fixture_created=true
+      touch "$ARTIFACT_DIR/fixture-created"
+      kubectl -n "$registry_namespace" wait --for=create "deployment/$fixture" --timeout=90s
+      kubectl -n "$registry_namespace" rollout status "deployment/$fixture" --timeout=3m
+      kubectl -n "$registry_namespace" port-forward --address 127.0.0.1 "deployment/$fixture" :8080 \
+        > "$ARTIFACT_DIR/port-forward.log" 2>&1 &
+      forward_pid=$!
+      python3 - "$ARTIFACT_DIR/port-forward.log" <<'PYTHON'
+      import json
+      import re
+      import sys
+      import time
+      from pathlib import Path
+      from urllib.request import Request, urlopen
+
+      log = Path(sys.argv[1])
+      for _ in range(30):
+          match = re.search(r"^Forwarding from 127\.0\.0\.1:(\d+) -> 8080$", log.read_text(), re.M)
+          if match:
+              break
+          time.sleep(1)
+      else:
+          raise RuntimeError("Registry port-forward did not become available")
+
+      endpoint = f"http://127.0.0.1:{match[1]}/api/model_registry/v1alpha3/registered_models"
+      name = "l3-shift-left-model"
+      request = Request(endpoint, json.dumps({"name": name}).encode(), {"Content-Type": "application/json"})
+      with urlopen(request, timeout=30) as response:
+          model_id = json.load(response)["id"]
+      if not isinstance(model_id, str) or not model_id.isdecimal():
+          raise RuntimeError("Unexpected registered-model ID")
+      with urlopen(f"{endpoint}/{model_id}", timeout=30) as response:
+          model = json.load(response)
+      if model.get("id") != model_id or model.get("name") != name:
+          raise RuntimeError("Registered model readback did not match the created model")
+      print(f"Created and read registered model {model_id}.")
+      PYTHON
