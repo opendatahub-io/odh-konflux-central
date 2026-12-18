@@ -14,11 +14,8 @@ from install.dsc_install import (_dsc_smoke_managed_components,
                                  _resolve_operator_version_for_dsc,
                                  components_need_models_as_service, oc_run,
                                  uses_aigateway_models_as_a_service)
-from install.llama_stack_deps import _LLAMA_STACK_CRD, llama_stack_crd_present
 from suite.cluster_api_health import (cluster_api_unreachable_text,
                                       cluster_smoke_infra_blocked_reason)
-from suite.component_version_gate import (_compare_version_strings,
-                                          normalize_version_for_enablement)
 from suite.errors import AppError
 
 # Primary Ready condition per smoke catalog id (status.conditions[].reason == Removed).
@@ -31,16 +28,13 @@ _SMOKE_READY_CONDITION: dict[str, str] = {
     "ai_pipelines": "AIPipelinesReady",
     "kuberay": "RayReady",
     "mlflow": "MLflowOperatorReady",
-    "ai_safety": "TrustyAIReady",
     "ai_safety_evalhub": "TrustyAIReady",
     "ai_safety_guardrails": "TrustyAIReady",
     "ai_safety_lmeval": "TrustyAIReady",
     "ai_safety_trustyai_operator": "TrustyAIReady",
     "ai_safety_trustyai_service": "TrustyAIReady",
-    "llama_stack": "LlamaStackOperatorReady",
     "dashboard_cypress": "DashboardReady",
     "trainer": "TrainerReady",
-    "distributed_workloads": "TrainingOperatorReady",
     "spark_operator": "SparkOperatorReady",
     "codeflare_sdk": "RayReady",
     "ogx": "OGXReady",
@@ -55,22 +49,13 @@ _DSC_KEY_READY_CONDITION: dict[str, str] = {
     "aipipelines": "AIPipelinesReady",
     "feastoperator": "FeastOperatorReady",
     "trainer": "TrainerReady",
-    "trainingoperator": "TrainingOperatorReady",
     "ray": "RayReady",
     "mlflowoperator": "MLflowOperatorReady",
     "trustyai": "TrustyAIReady",
-    "llamastackoperator": "LlamaStackOperatorReady",
     "ogx": "OGXReady",
     "sparkoperator": "SparkOperatorReady",
     "codeflare": "RayReady",
 }
-
-
-def _distributed_workloads_ready_condition_for_version(operator_version: str) -> str:
-    compare_ver, is_numeric = normalize_version_for_enablement(operator_version)
-    if is_numeric and _compare_version_strings(compare_ver, "3.5") >= 0:
-        return "TrainerReady"
-    return "TrainingOperatorReady"
 
 
 def _resolve_smoke_ready_condition(
@@ -85,9 +70,6 @@ def _resolve_smoke_ready_condition(
         if resolved in _dsc_condition_types():
             return resolved
         return cond
-    if smoke_id == "distributed_workloads":
-        version = (operator_version or "").strip() or _resolve_operator_version_for_dsc()
-        return _distributed_workloads_ready_condition_for_version(version)
     return cond
 
 
@@ -529,7 +511,6 @@ def smoke_component_prereq_reason_from_states(
     ready_reason: str = "",
     ready_message: str = "",
     exposes_ready_condition: bool = True,
-    crd_present: bool = False,
     maas_deps_ready: bool = True,
     maas_prereq_status: str = "",
     maas_status: str = "",
@@ -542,8 +523,6 @@ def smoke_component_prereq_reason_from_states(
     """Pure probe for unit tests. Non-empty means smoke should fail without pytest."""
     version = (operator_version or "").strip() or _resolve_operator_version_for_dsc()
     ready_reason_key = _SMOKE_READY_CONDITION.get(smoke_id, "")
-    if smoke_id == "distributed_workloads" and ready_reason:
-        ready_reason_key = _distributed_workloads_ready_condition_for_version(version)
     disabled = dsc_disabled_reason_from_states(
         smoke_id,
         management_states=management_states,
@@ -576,10 +555,6 @@ def smoke_component_prereq_reason_from_states(
             )
 
     ready_type = _SMOKE_READY_CONDITION.get(smoke_id, "")
-    if smoke_id == "distributed_workloads":
-        ready_type = _distributed_workloads_ready_condition_for_version(
-            _resolve_operator_version_for_dsc(),
-        )
     if smoke_id == "dashboard_cypress":
         if gateway_url_reachable:
             return ""
@@ -600,14 +575,6 @@ def smoke_component_prereq_reason_from_states(
             status=ready_status,
             reason=ready_reason,
             message=ready_message,
-        )
-
-    if smoke_id == "llama_stack":
-        if crd_present:
-            return ""
-        return (
-            f"{_LLAMA_STACK_CRD} CRD not found "
-            f"({ready_type} condition not exposed on DSC)"
         )
 
     return ""
@@ -693,20 +660,5 @@ def smoke_component_prereq_unavailable(smoke_id: str) -> tuple[bool, str]:
             message=cond_msg,
         )
 
-    if smoke_id == "llama_stack":
-        if llama_stack_crd_present():
-            return False, ""
-        return True, (
-            f"{_LLAMA_STACK_CRD} CRD not found "
-            f"({ready_type} condition not exposed on DSC)"
-        )
-
     return False, ""
 
-
-def smoke_llama_stack_operator_unavailable() -> tuple[bool, str]:
-    return smoke_component_prereq_unavailable("llama_stack")
-
-
-def llama_stack_smoke_prereq_reason_from_states(**kwargs) -> str:
-    return smoke_component_prereq_reason_from_states("llama_stack", **kwargs)

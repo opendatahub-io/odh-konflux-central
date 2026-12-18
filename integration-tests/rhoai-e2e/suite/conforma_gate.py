@@ -13,6 +13,7 @@ from suite.constants import is_test_only_product
 LABEL_SNAPSHOT = "appstudio.openshift.io/snapshot"
 LABEL_EC_KIND = "test.appstudio.openshift.io/kind"
 EC_KIND_VALUE = "enterprise-contract"
+SNAPSHOT_TEST_STATUS_ANNOTATION = "test.appstudio.openshift.io/status"
 
 CONFORMA_GATE_PASS = "pass"
 CONFORMA_GATE_SKIP = "skip"
@@ -164,6 +165,78 @@ def evaluate_conforma_runs(items: list[dict[str, Any]]) -> ConformaGateDecision 
     )
 
 
+_SNAPSHOT_PASS_STATUSES = frozenset(
+    {"testpass", "pass", "passed", "passedwithwarnings", "buildplrinprogress"}
+)
+_SNAPSHOT_FAIL_MARKERS = ("fail", "error")
+
+
+def _snapshot_status_failed(entry: dict[str, Any]) -> bool:
+    status = str(entry.get("status") or "").strip().lower()
+    details = str(entry.get("details") or "").strip().lower()
+    if any(marker in status for marker in _SNAPSHOT_FAIL_MARKERS):
+        return True
+    return "failed" in details or "error" in details
+
+
+def conforma_decision_from_snapshot_status(
+    annotations: dict[str, str] | None,
+) -> ConformaGateDecision | None:
+    """Decide from the Snapshot ``test.appstudio.openshift.io/status`` annotation.
+
+    Konflux (Integration Service) records a terminal per-scenario result here when the
+    test PipelineRun finishes. Unlike the PipelineRun objects, the Snapshot keeps this
+    annotation after Pipeline-as-Code ``max-keep-runs`` pruning deletes the conforma
+    PipelineRun, so it closes the race where e2e starts after conforma was pruned.
+    """
+    raw = ""
+    if isinstance(annotations, dict):
+        raw = str(annotations.get(SNAPSHOT_TEST_STATUS_ANNOTATION) or "").strip()
+    if not raw:
+        return None
+    try:
+        entries = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(entries, list):
+        return None
+    conforma = [
+        e
+        for e in entries
+        if isinstance(e, dict) and "conforma" in str(e.get("scenario") or "").lower()
+    ]
+    if not conforma:
+        return None
+    if any(not str(e.get("completionTime") or "").strip() for e in conforma):
+        return None
+    names = tuple(
+        str(e.get("testPipelineRunName") or e.get("scenario") or "").strip() for e in conforma
+    )
+    if any(_snapshot_status_failed(e) for e in conforma):
+        scenarios = ", ".join(
+            str(e.get("scenario") or "").strip() for e in conforma if _snapshot_status_failed(e)
+        )
+        return ConformaGateDecision(
+            gate=CONFORMA_GATE_SKIP,
+            reason="conforma_failed",
+            conforma_runs=names,
+            note=f"Skipped: conforma failed ({scenarios}) — e2e smoke not run",
+        )
+    known_pass = all(
+        str(e.get("status") or "").strip().lower() in _SNAPSHOT_PASS_STATUSES
+        or "passed" in str(e.get("details") or "").strip().lower()
+        for e in conforma
+    )
+    if not known_pass:
+        return None
+    return ConformaGateDecision(
+        gate=CONFORMA_GATE_PASS,
+        reason="conforma_passed_snapshot_status",
+        conforma_runs=names,
+        note="",
+    )
+
+
 def should_wait_for_conforma(
     *,
     wait_for_conforma: str,
@@ -215,6 +288,8 @@ def poll_conforma_gate(
     sleep_fn: Callable[[float], None] = time.sleep,
     monotonic_fn: Callable[[], float] = time.monotonic,
     list_errors: list[str] | None = None,
+    snapshot_status_fn: Callable[[], ConformaGateDecision | None] | None = None,
+    log_fn: Callable[[str], None] | None = None,
 ) -> ConformaGateDecision:
     snap = (snapshot_name or "").strip()
     if not snap:
@@ -240,11 +315,19 @@ def poll_conforma_gate(
         had_successful_list = True
         last_list_error = ""
         decision = evaluate_conforma_runs(items)
-        if decision is not None:
-            return decision
         ec_count = sum(1 for x in items if is_enterprise_contract_pipelinerun(x))
         if ec_count != last_count:
             last_count = ec_count
+            if log_fn is not None:
+                log_fn(f"conforma PipelineRuns on snapshot: {ec_count}")
+        if decision is None and snapshot_status_fn is not None:
+            decision = snapshot_status_fn()
+            if decision is not None and log_fn is not None:
+                log_fn(
+                    f"conforma PipelineRun pruned or missing; Snapshot status says {decision.reason}"
+                )
+        if decision is not None:
+            return decision
         sleep_fn(_POLL_INTERVAL_SEC)
     if last_list_error and not had_successful_list:
         return ConformaGateDecision(

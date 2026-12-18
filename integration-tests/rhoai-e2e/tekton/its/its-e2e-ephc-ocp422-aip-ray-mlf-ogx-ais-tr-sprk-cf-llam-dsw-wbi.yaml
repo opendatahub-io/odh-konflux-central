@@ -32,7 +32,8 @@ spec:
 ---
 # Colocated manifest: document 1 = PipelineRun shell (Integration Service resolver reads
 # the first document). document 2 = IntegrationTestScenario (`--enable-its` / `--run-its`).
-# EPHC smoke on ocp-422 FBC: mlops + llama_stack / distributed_workloads / workbench_images.
+# EPHC smoke on ocp-422 FBC: mlops + granular ai_safety_* / workbench_images, plus
+# ai_gateway / feast / mcp_lifecycle_operator / agent_ops / rhai_db_operator (catalog pending runners).
 # Trigger: component_rhoai-fbc-fragment-ocp-422 build Snapshot; conforma gates via testGraph.
 # Manual re-trigger: --sync-fbc-e2e-snapshots --sync-fbc-context component (not override).
 # Debug: --run-its e2e-ephc-ocp422-aip-ray-mlf-ogx-ais-tr-sprk-cf-llam-dsw-wbi --konflux-app testops-playpen
@@ -72,7 +73,7 @@ spec:
     - name: TEST_GATES
       value: "bvt,smoke"
     - name: COMPONENTS
-      value: "ai_pipelines,kuberay,mlflow,ogx,ai_safety,ai_safety_evalhub,ai_safety_guardrails,ai_safety_lmeval,ai_safety_trustyai_operator,ai_safety_trustyai_service,trainer,spark_operator,codeflare_sdk,llama_stack,distributed_workloads,workbench_images"
+      value: "ai_pipelines,kuberay,mlflow,ogx,ai_safety_evalhub,ai_safety_guardrails,ai_safety_lmeval,ai_safety_trustyai_operator,ai_safety_trustyai_service,trainer,spark_operator,codeflare_sdk,workbench_images,ai_gateway,feast,mcp_lifecycle_operator,agent_ops,rhai_db_operator"
     - name: QUAY_PULL_SECRET_NAME
       value: "rhoai-external-quay-secret"
     - name: PIPELINERUN_GENERATE_PREFIX

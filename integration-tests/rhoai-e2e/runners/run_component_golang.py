@@ -569,10 +569,6 @@ def main() -> int:
             dashboard_url=dashboard_url,
             artifacts_dir=artifacts_dir,
         )
-    elif filter_id == "distributed_workloads":
-        from components.distributed_workloads.kfto_smoke import prepend_kfto_smoke_patch
-
-        run_command = prepend_kfto_smoke_patch(run_command)
     elif filter_id == "trainer":
         from components.trainer.smoke import prepend_trainer_smoke_patch_if_ephc
 

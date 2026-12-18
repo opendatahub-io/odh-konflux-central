@@ -110,3 +110,20 @@ spec:
         set -euo pipefail
         [[ -n "${SCRIPTS_REPO_ROOT:-}" ]] || exit 0
         exec bash "${SCRIPTS_REPO_ROOT}/tekton/scripts/run_write_task_message.sh"
+    - name: finalize-component-exit
+      displayName: Record component pass/fail
+      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      env:
+        - name: COMPONENT_ID
+          value: $(params.COMPONENT_ID)
+        - name: COMPONENT_TEST_PLAN_JSON
+          value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
+        - name: ARTIFACTS_DIR
+          value: $(workspaces.tests-shared.path)/tests-payload/results
+        - name: SCRIPTS_REPO_ROOT
+          value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
+      script: |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        [[ -n "${SCRIPTS_REPO_ROOT:-}" ]] || exit 2
+        exec bash "${SCRIPTS_REPO_ROOT}/tekton/scripts/run_rhoai_e2e_python_step.sh" steps.finalize_component_task_exit

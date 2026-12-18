@@ -11,7 +11,6 @@ smokeComponents:
     keys: [dashboard, modelregistry, workbenches, kserve, aipipelines, feastoperator]
   workbenches:
     keys: [dashboard, workbenches]
-    pre35ExtraKeys: [trainingoperator]
   model_registry:
     keys: [modelregistry]
   model_server:
@@ -20,8 +19,6 @@ smokeComponents:
     keys: [kserve]
   maas_billing:
     keys: [kserve]
-  ai_safety:
-    keys: [trustyai, kserve]
   ai_safety_evalhub:
     keys: [trustyai, kserve]
   ai_safety_guardrails:
@@ -32,22 +29,20 @@ smokeComponents:
     keys: [trustyai, kserve]
   ai_safety_trustyai_service:
     keys: [trustyai, kserve]
+  ai_gateway:
+    keys: [kserve]
+  feast:
+    keys: [feastoperator]
   ai_pipelines:
     keys: [aipipelines]
   kuberay:
     keys: [ray]
   mlflow:
     keys: [mlflowoperator]
-  llama_stack:
-    keys: [llamastackoperator]
   ogx:
     keys: [ogx]
   trainer:
     keys: [trainer]
-    pre35ExtraKeys: [trainingoperator]
-  distributed_workloads:
-    keys: [ray, trainer]
-    pre35ExtraKeys: [trainingoperator]
   spark_operator:
     keys: [sparkoperator]
   codeflare_sdk:
@@ -60,11 +55,9 @@ installPolicy:
   versionBands:
     - minRhoai: "3.5"
       comment: >
-        Jenkins autotrigger-smoke 3.5 EA: defer ogx, llama, spark, trainingoperator at install;
+        Jenkins autotrigger-smoke 3.5 EA: defer ogx, spark, codeflare at install;
         component tasks patch Managed before pytest.
       installRemoved:
-        - llamastackoperator
         - ogx
         - sparkoperator
-        - trainingoperator
         - codeflare

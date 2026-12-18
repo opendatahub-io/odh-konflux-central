@@ -14,13 +14,34 @@ from unittest.mock import patch
 from steps.export_component_plan import main  # noqa: E402
 
 class ExportComponentPlanVersionGateTest(unittest.TestCase):
-    def test_llama_stack_skipped_on_35(self) -> None:
+    def test_ai_safety_lmeval_skipped_on_34(self) -> None:
         repo = REPO_ROOT
         cfg = repo / "integration-tests/rhoai-e2e/config/rhoai-e2e-components-smoke.yaml"
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "plan.json"
             env = {
-                "COMPONENTS_CSV": "llama_stack,ogx",
+                "COMPONENTS_CSV": "ai_safety_lmeval,trainer",
+                "COMPONENTS_CONFIG": str(cfg),
+                "COMPONENT_TEST_PLAN_JSON": str(out),
+                "TEST_GATES": "smoke",
+                "PRODUCT": "",
+                "OPERATOR_VERSION": "3.4.0",
+            }
+            with patch.dict(os.environ, env, clear=False):
+                self.assertEqual(main(), 0)
+            plan = json.loads(out.read_text(encoding="utf-8"))
+            by_id = {c["id"]: c for c in plan["components"]}
+            self.assertIn("version_skip_reason", by_id["ai_safety_lmeval"])
+            self.assertNotIn("version_skip_reason", by_id["trainer"])
+            self.assertEqual(plan["operator_version"], "3.4.0")
+
+    def test_agent_ops_skipped_on_35(self) -> None:
+        repo = REPO_ROOT
+        cfg = repo / "integration-tests/rhoai-e2e/config/rhoai-e2e-components-smoke.yaml"
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "plan.json"
+            env = {
+                "COMPONENTS_CSV": "agent_ops,trainer",
                 "COMPONENTS_CONFIG": str(cfg),
                 "COMPONENT_TEST_PLAN_JSON": str(out),
                 "TEST_GATES": "smoke",
@@ -31,28 +52,7 @@ class ExportComponentPlanVersionGateTest(unittest.TestCase):
                 self.assertEqual(main(), 0)
             plan = json.loads(out.read_text(encoding="utf-8"))
             by_id = {c["id"]: c for c in plan["components"]}
-            self.assertIn("version_skip_reason", by_id["llama_stack"])
-            self.assertNotIn("version_skip_reason", by_id["ogx"])
-            self.assertEqual(plan["operator_version"], "3.5.0-ea.2")
-
-    def test_distributed_workloads_skipped_on_36(self) -> None:
-        repo = REPO_ROOT
-        cfg = repo / "integration-tests/rhoai-e2e/config/rhoai-e2e-components-smoke.yaml"
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "plan.json"
-            env = {
-                "COMPONENTS_CSV": "distributed_workloads,trainer",
-                "COMPONENTS_CONFIG": str(cfg),
-                "COMPONENT_TEST_PLAN_JSON": str(out),
-                "TEST_GATES": "smoke",
-                "PRODUCT": "",
-                "OPERATOR_VERSION": "3.6.0-ea.1",
-            }
-            with patch.dict(os.environ, env, clear=False):
-                self.assertEqual(main(), 0)
-            plan = json.loads(out.read_text(encoding="utf-8"))
-            by_id = {c["id"]: c for c in plan["components"]}
-            self.assertIn("version_skip_reason", by_id["distributed_workloads"])
+            self.assertIn("version_skip_reason", by_id["agent_ops"])
             self.assertNotIn("version_skip_reason", by_id["trainer"])
 
     def test_plan_version_skips_match_dsc_install_policy_gates(self) -> None:
@@ -85,7 +85,5 @@ class ExportComponentPlanVersionGateTest(unittest.TestCase):
         }
         gated = _version_gated_smoke_ids(ver)
         self.assertTrue(skipped <= gated)
-        self.assertIn("llama_stack", skipped)
-        self.assertIn("distributed_workloads", skipped)
-        self.assertIn("ai_safety", skipped)
+        self.assertIn("rhai_db_operator", skipped)
 

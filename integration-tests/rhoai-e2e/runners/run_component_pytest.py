@@ -623,7 +623,6 @@ _FULL_DSC_READY_COMPONENT_IDS = frozenset(
     {
         "maas_billing",
         "ogx",
-        "ai_safety",
         "ai_safety_evalhub",
         "ai_safety_guardrails",
         "ai_safety_lmeval",

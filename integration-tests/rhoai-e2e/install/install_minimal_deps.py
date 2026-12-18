@@ -7,7 +7,6 @@ Env (required):
 Env (optional):
     SETUP_DEPENDENCIES_ARGS -- extra args for setup-dependencies.sh (e.g. -M)
     COMPONENTS_CSV          -- when set, Authorino/Kuadrant must be ready after setup (MaaS smoke)
-                             and/or Llama Stack DSC component is enabled (llama_stack smoke)
     OLMINSTALL_GITOPS_BRANCH -- passed as -b to setup-dependencies.sh (Jenkins GITOPS_REPO_BRANCH parity)
     PRODUCT                 -- passed from pipeline; documented for install-dep-operators task env
 """
@@ -25,6 +24,8 @@ from install.dependency_operators import (
     authorino_deferred_to_component_prep,
     components_csv_requires_authorino,
     ensure_jobset_and_lws_operator_crs,
+    ensure_mariadb_operator,
+    ensure_servicemesh_operator,
     ensure_setup_dependency_namespaces_ready,
     existing_dependency_stack_ready,
     finalize_dependency_operators_after_setup_script,
@@ -37,10 +38,6 @@ from install.dependency_operators import (
 from install.kserve_deps import (
     components_csv_requires_kserve_deps,
     ensure_serverless_operator,
-)
-from install.llama_stack_deps import (
-    components_csv_requires_llama_stack,
-    try_prepare_llama_stack_operator,
 )
 from install.dsc_install import ensure_dsc_models_as_service, _install_requires_dashboard_gateway, _smoke_components_need_servicemesh
 from install.approve_transitive_installplans import approve_pending_installplans
@@ -151,7 +148,7 @@ def _prepare_setup_env(base: dict[str, str]) -> dict[str, str]:
 
 
 def _ensure_pyyaml_for_catalog() -> None:
-    """install-dep-operators loads smoke catalog for llama_stack gating before tests payload exists."""
+    """install-dep-operators loads smoke catalog for version/DSC gating before tests payload exists."""
     try:
         import yaml  # noqa: F401
         return
@@ -236,12 +233,17 @@ def main() -> int:
     extra = os.environ.get("SETUP_DEPENDENCIES_ARGS", "").strip()
     components_csv = os.environ.get("COMPONENTS_CSV", "").strip()
     try:
+        ensure_servicemesh_operator()
+        ensure_mariadb_operator()
+    except RuntimeError as exc:
+        print(f"ERROR: dependency operator prerequisite install failed: {exc}", file=sys.stderr)
+        return 1
+    try:
         _ensure_openshift_gateway_istio_stack(components_csv)
     except RuntimeError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     require_authorino = components_csv_requires_authorino(components_csv)
-    require_llama = components_csv_requires_llama_stack(components_csv)
     will_run_setup = bool(extra or require_authorino)
 
     if will_run_setup:
@@ -262,7 +264,7 @@ def main() -> int:
                 flush=True,
             )
 
-    if not extra and not require_authorino and not require_llama:
+    if not extra and not require_authorino:
         print(
             "Skipping setup-dependencies.sh (no SETUP_DEPENDENCIES_ARGS and no component deps)",
             flush=True,
@@ -420,9 +422,6 @@ def main() -> int:
         except RuntimeError as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 1
-
-    if require_llama:
-        try_prepare_llama_stack_operator(timeout_sec=120)
 
     if components_csv_requires_kserve_deps(components_csv):
         try:

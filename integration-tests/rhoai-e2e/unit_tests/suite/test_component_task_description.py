@@ -163,10 +163,10 @@ class ComponentTaskDescriptionTest(unittest.TestCase):
         block = self._task_block(updated, task_name)
         self.assertIn(f"value: {_ODT_IMAGE_FROM_PREPARE}", block)
 
-    def test_odt_image_llama_stack_pin_is_idempotent(self) -> None:
-        pinned = self.catalog.components["llama_stack"].opendatahub_tests_image
+    def test_odt_image_maas_billing_pin_is_idempotent(self) -> None:
+        pinned = self.catalog.components["maas_billing"].opendatahub_tests_image
         self.assertTrue(pinned)
-        task_name = pipeline_task_name("llama_stack")
+        task_name = pipeline_task_name("maas_billing")
         original = self._task_block(self.pipeline_text, task_name)
         self.assertIn(f"value: {pinned}", original)
         updated = _sync_pipeline_task_odt_image(self.pipeline_text, task_name, pinned)
