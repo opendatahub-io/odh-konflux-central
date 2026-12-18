@@ -1,4 +1,4 @@
-FROM registry.access.redhat.com/ubi9/go-toolset@sha256:c789b3c990cffaea55fed05bbcbb878d678d59cb3cb0c2e679c7e39430add291
+FROM registry.access.redhat.com/ubi9/go-toolset@sha256:52315e9945ed5fb419d5f6325303373c4141277634a2791082fe4af52b437293
 
 USER root
 
