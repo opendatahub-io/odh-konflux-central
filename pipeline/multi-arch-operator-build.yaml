@@ -235,11 +235,11 @@ spec:
     taskRef:
       params:
       - name: url
-        value: https://github.com/red-hat-data-services/rhoai-konflux-tasks
+        value: https://github.com/opendatahub-io/odh-konflux-central
       - name: revision
-        value: "odh"
+        value: main
       - name: pathInRepo
-        value: "konflux-tekton-tasks/prefetch-operand-manifests-oci-ta/0.1/prefetch-operand-manifests-oci-ta.yaml"
+        value: tasks/prefetch-operand-manifests-oci-ta.yaml
       resolver: git
     workspaces:
     - name: git-basic-auth
