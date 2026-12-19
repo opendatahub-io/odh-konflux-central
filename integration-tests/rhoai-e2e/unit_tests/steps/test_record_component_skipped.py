@@ -19,7 +19,7 @@ class RecordComponentSkippedTest(unittest.TestCase):
                         "operator_version": "2.5.0-rc.1",
                         "components": [
                             {
-                                "id": "ai_safety",
+                                "id": "ai_safety_lmeval",
                                 "version_skip_reason": "maxRhoai 3.4",
                             }
                         ],
@@ -27,7 +27,7 @@ class RecordComponentSkippedTest(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            reason = record_component_skipped._skip_reason("ai_safety", plan_path)
+            reason = record_component_skipped._skip_reason("ai_safety_lmeval", plan_path)
             self.assertEqual(reason, "maxRhoai 3.4 (RHOAI 2.5.0-rc.1)")
 
 if __name__ == "__main__":

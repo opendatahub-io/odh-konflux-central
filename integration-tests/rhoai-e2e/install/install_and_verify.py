@@ -36,6 +36,7 @@ MANUAL_INSTALL_PLAN_PATTERN = re.compile(r"installPlanApproval:\s*Manual\b")
 MANIFEST_CHANNEL_PATTERN = re.compile(r"^(\s*channel:\s*)\S+\s*$", re.MULTILINE)
 MANIFEST_STARTING_CSV_PATTERN = re.compile(r'^(\s*startingCSV:\s*)(""|\'\'|)\s*$', re.MULTILINE)
 OC_WAIT_NEEDLE = 'local namespace="${2:-default}"'
+OC_WAIT_REQUIRED_NAMESPACE_NEEDLE = 'local namespace="${2}"'
 RHOAI_IDMS_SOURCE = "registry.redhat.io/rhoai"
 RHOAI_IDMS_MIRROR = "quay.io/rhoai"
 # OLM OperatorGroup annotations (see operator-framework bundle_unpacker.go).
@@ -284,34 +285,40 @@ def patch_oc_wait_sh(operator_install_dir: Path, operator_namespace: str) -> Non
     path = operator_install_dir / "utils" / "oc_wait.sh"
     text = path.read_text(encoding="utf-8")
     replacement = f'local namespace="${{2:-{operator_namespace}}}"'
-    if OC_WAIT_NEEDLE not in text:
+    needle = next(
+        (candidate for candidate in (OC_WAIT_NEEDLE, OC_WAIT_REQUIRED_NAMESPACE_NEEDLE) if candidate in text),
+        None,
+    )
+    if needle is None:
         fail(f"❌ Expected snippet not found in {path}")
-    path.write_text(text.replace(OC_WAIT_NEEDLE, replacement, 1), encoding="utf-8")
+    path.write_text(text.replace(needle, replacement, 1), encoding="utf-8")
+
+
+_WAIT_LOOP_PATTERN = re.compile(r"for i in \{1\.\.\d+\};")
+
+
+def _extend_wait_loop(path: Path, function_marker: str, retries: int, label: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    if function_marker not in text:
+        fail(f"❌ Expected {label} not found in {path}")
+    head, rest = text.split(function_marker, 1)
+    match = _WAIT_LOOP_PATTERN.search(rest)
+    if match is None:
+        fail(f"❌ Expected {label} wait loop not found in {path}")
+    rest = f"for i in {{1..{retries}}};".join((rest[: match.start()], rest[match.end():]))
+    path.write_text(head + function_marker + rest, encoding="utf-8")
 
 
 def patch_oc_wait_install_plan_timeout(operator_install_dir: Path, *, retries: int = 240) -> None:
-    """Extend rhoai-e2e ``oc_wait_for_ip`` (default 10×10s) for FBC catalog bundle unpack."""
+    """Extend rhoai-e2e ``oc_wait_for_ip`` for FBC catalog bundle unpack."""
     path = operator_install_dir / "utils" / "oc_wait.sh"
-    text = path.read_text(encoding="utf-8")
-    old = "for i in {1..10};"
-    new = f"for i in {{1..{retries}}};"
-    if old not in text:
-        fail(f"❌ Expected installPlan wait loop not found in {path}")
-    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    _extend_wait_loop(path, "oc_wait_for_ip() {", retries, "oc_wait_for_ip")
 
 
 def patch_oc_wait_csv_timeout(operator_install_dir: Path, *, retries: int = 120) -> None:
-    """Extend rhoai-e2e ``oc_wait_for_csv`` (default 60×10s) for HyperShift FBC installs."""
+    """Extend rhoai-e2e ``oc_wait_for_csv`` (HyperShift FBC installs)."""
     path = operator_install_dir / "utils" / "oc_wait.sh"
-    text = path.read_text(encoding="utf-8")
-    marker = "oc_wait_for_csv() {"
-    if marker not in text:
-        fail(f"❌ Expected oc_wait_for_csv not found in {path}")
-    head, rest = text.split(marker, 1)
-    old = "for i in {1..60};"
-    if old not in rest:
-        fail(f"❌ Expected CSV wait loop not found in {path}")
-    path.write_text(head + marker + rest.replace(old, f"for i in {{1..{retries}}};", 1), encoding="utf-8")
+    _extend_wait_loop(path, "oc_wait_for_csv() {", retries, "oc_wait_for_csv")
 
 
 def patch_manifest_namespace(manifest_path: Path, operator_namespace: str) -> None:

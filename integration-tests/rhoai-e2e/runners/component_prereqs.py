@@ -34,7 +34,7 @@ from steps.cluster_prep_state import (
     resolve_artifacts_dir,
 )
 
-_IDP_COMPONENTS = frozenset({"dashboard_cypress", "maas_billing", "llama_stack", "codeflare_sdk"})
+_IDP_COMPONENTS = frozenset({"dashboard_cypress", "maas_billing", "codeflare_sdk"})
 _dsc_batch_applied = False
 _MODEL_REGISTRY_NS = "rhoai-model-registries"
 _MODEL_CATALOG_DEPLOY = "model-catalog"

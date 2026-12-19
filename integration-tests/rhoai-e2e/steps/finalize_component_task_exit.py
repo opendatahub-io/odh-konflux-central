@@ -127,12 +127,9 @@ def main() -> int:
                 flush=True,
             )
     exit_path.write_text(str(strict_ec), encoding="ascii")
-    # Do not force a non-zero Tekton exit just because TEST_OUTPUT reports FAILURE.
-    # Konflux UI derives the badge from TEST_OUTPUT only while the TaskRun condition is
-    # Succeeded: FAILURE -> 'Test Failures' (red, with counts) rather than the literal
-    # 'Failed' that hides the Results table. Redness for missing results or zero passed
-    # tests comes from check-pipeline-test-gate inside test-finalize; partial failures
-    # stay WARNING (yellow at task level).
+    # Zero passed -> RED (non-zero exit) so Konflux UI marks the component task red; the
+    # onError: continue sibling components are unaffected. The overall PipelineRun gate
+    # remains check-pipeline-test-gate, which is fatal only for empty/unreadable results.
     if _component_test_output_published():
         print(
             f"Component {component_id}: recorded exit {strict_ec} in component-test.exit; "

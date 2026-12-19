@@ -1,25 +1,36 @@
-# Generated from ../task-component-golang.yaml by suite/generate_component_tekton_tasks.py; do not edit.
+# Generated from ../task-component-pytest.yaml by suite/generate_component_tekton_tasks.py; do not edit.
 # Regenerate: python3 -m suite/generate_component_tekton_tasks.py
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
-  name: rhoai-e2e-component-distributed-workloads
+  name: rhoai-e2e-component-ai-gateway
 spec:
   description: |
-    KFTO distributed workloads smoke tests.
+    AI Gateway (models-as-a-service) smoke tests via opendatahub-tests.
 
-    - Test framework: golang tiered tests.
-    - Image: quay.io/opendatahub/distributed-workloads-tests:latest.
-    - Smoke command: mkdir -p results && bash run-test.sh --format standard-verbose --junitfile results/xunit_report.xml --junitfile-testsuite-name short --junitfile-testcase-classname relative -- -timeout 60m ./kfto -args -testTier=Smoke.
-    - Timeouts: smoke 15m, tier1 45m.
-    - Version gate: maxRhoai 3.5.
+    - Test framework: opendatahub-tests (pytest).
+    - Command: pytest tests/ai_gateway/models_as_a_service -m 'smoke' -svv --collect-must-gather -o junit_suite_name=ai_gateway.
+    - Requires tenant credentials supplied by the pipeline.
+    - Requires install-dep-operators minimal deps (-M).
+    - Timeouts: smoke 20m, tier1 45m.
+    - Version gate: minRhoai 3.6.
   params:
   - name: COMPONENT_ID
     type: string
-  - name: COMPONENT_IMAGE
+    description: Catalog component id (e.g. workbenches, model_registry)
+  - name: OPENDATAHUB_TESTS_IMAGE
     type: string
-    description: Component test image (e.g. ds-pipelines-tests)
+    description: Container image for pytest steps (set by opendatahub-tests-prepare)
   - name: PRODUCT
+    type: string
+    default: ''
+  - name: INSTALL_DEPENDENCIES
+    type: string
+    default: 'false'
+  - name: RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS
+    type: string
+    default: 'false'
+  - name: COMPONENTS_CSV
     type: string
     default: ''
   - name: CLUSTER_SOURCE
@@ -34,12 +45,14 @@ spec:
   - name: TEST_GATES
     type: string
     default: ''
+    description: Comma-separated component phases (smoke, tier1) for this run
   - name: TEST_TAGS
     type: string
     default: ''
   - name: COMPONENT_VAULT_SECRET
     type: string
     default: vault-approle
+    description: Unused for envFile mounts; AppRole secret is always vault-approle
   - name: ARTIFACT_BROWSER_URL
     type: string
   - name: ARTIFACT_BROWSER_REPO_PATH
@@ -53,6 +66,12 @@ spec:
     description: Per-component pass/fail summary for this smoke run (Konflux TEST_OUTPUT JSON)
   - name: TASK_MESSAGE
     description: Pass/fail summary for Konflux task Results panel
+  stepTemplate:
+    env:
+    - name: HOME
+      value: /tmp/odh-home
+    - name: DOCKER_CONFIG
+      value: /tmp/odh-home/.docker
   volumes:
   - name: vault-approle
     secret:
@@ -63,13 +82,19 @@ spec:
       optional: true
       secretName: $(params.COMPONENT_VAULT_SECRET)
   - name: component-vault-credentials
-    emptyDir:
-      medium: Memory
+    emptyDir: {}
   steps:
-  - name: orchestrate-golang-test
-    displayName: Prepare golang test run
+  - name: run-component-pytest
+    displayName: Run component pytest
     onError: continue
-    image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+    image: $(params.OPENDATAHUB_TESTS_IMAGE)
+    computeResources:
+      limits:
+        memory: 8Gi
+        cpu: '4'
+      requests:
+        memory: 4Gi
+        cpu: '1'
     volumeMounts:
     - name: vault-approle
       mountPath: /vault-approle
@@ -77,6 +102,8 @@ spec:
     - name: tenant-test-secrets
       mountPath: /tenant-test-secrets
       readOnly: true
+    - name: component-vault-credentials
+      mountPath: /smoke-aws-credentials
     - name: component-vault-credentials
       mountPath: /component-vault-credentials
     env:
@@ -88,8 +115,16 @@ spec:
       value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
     - name: ARTIFACTS_DIR
       value: $(workspaces.tests-shared.path)/tests-payload/results
+    - name: NOTE_PREFIX
+      value: Component
     - name: PRODUCT
       value: $(params.PRODUCT)
+    - name: INSTALL_DEPENDENCIES
+      value: $(params.INSTALL_DEPENDENCIES)
+    - name: RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS
+      value: $(params.RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS)
+    - name: COMPONENTS_CSV
+      value: $(params.COMPONENTS_CSV)
     - name: CLUSTER_SOURCE
       value: $(params.CLUSTER_SOURCE)
     - name: COMPONENT_TEST_TIMEOUT
@@ -105,62 +140,11 @@ spec:
     - name: OLMINSTALL_ALLOW_GIT_SSLVERIFY_FALSE
       value: '1'
     script: "#!/usr/bin/env python3\nimport os, sys\nfrom pathlib import Path\nrepo = Path(os.environ[\"SCRIPTS_REPO_ROOT\"\
-      ])\nif not repo.is_dir():\n    print(f\"ERROR: {repo} missing\", file=sys.stderr)\n    sys.exit(2)\nos.chdir(repo)\n\
-      os.execvp(sys.executable, [sys.executable, \"-m\", \"runners.run_component_golang\"])\n"
-  - name: run-golang-tests
-    displayName: Run component test image
-    onError: continue
-    image: $(params.COMPONENT_IMAGE)
-    computeResources:
-      limits:
-        memory: 4Gi
-        cpu: '2'
-      requests:
-        memory: 2Gi
-        cpu: 500m
-    volumeMounts:
-    - name: vault-approle
-      mountPath: /vault-approle
-      readOnly: true
-    - name: tenant-test-secrets
-      mountPath: /tenant-test-secrets
-      readOnly: true
-    - name: component-vault-credentials
-      mountPath: /component-vault-credentials
-    env:
-    - name: KUBECONFIG
-      value: $(workspaces.tests-shared.path)/credentials/kubeconfig
-    - name: ARTIFACTS_DIR
-      value: $(workspaces.tests-shared.path)/tests-payload/results
-    - name: COMPONENT_ID
-      value: $(params.COMPONENT_ID)
-    - name: COMPONENT_TEST_TIMEOUT
-      value: $(params.COMPONENT_TEST_TIMEOUT)
-    script: "#!/usr/bin/env bash\nset -euo pipefail\nARTIFACTS=\"${ARTIFACTS_DIR:-/artifacts}\"\nENVFILE=\"${ARTIFACTS}/component-golang-${COMPONENT_ID}.env\"\
-      \nif [ ! -f \"$ENVFILE\" ]; then\n  echo \"ERROR: missing $ENVFILE (orchestrate step did not run)\" >&2\n  exit 2\n\
-      fi\n# shellcheck disable=SC1090\nsource \"$ENVFILE\"\nif [ \"${SKIP:-false}\" = \"true\" ]; then\n  echo \"SKIP golang\
-      \ tests (orchestrate marked skip)\"\n  exit 0\nfi\nmkdir -p \"${WORKING_DIR}/.kube\"\ncp \"$KUBECONFIG\" \"${WORKING_DIR}/.kube/config\"\
-      \nexport KUBECONFIG=\"${WORKING_DIR}/.kube/config\"\ncd \"$WORKING_DIR\"\nif [ -d /component-vault-credentials ]; then\n\
-      \  for f in /component-vault-credentials/*; do\n    [ -f \"$f\" ] || continue\n    key=\"$(basename \"$f\")\"\n    [\
-      \ \"$key\" = \"AWS_CA_BUNDLE\" ] && continue\n    if [ -z \"${!key:-}\" ]; then\n      export \"$key=$(tr -d '\\n' <\
-      \ \"$f\")\"\n    fi\n  done\nfi\nexport KUBECONFIG=\"${WORKING_DIR}/.kube/config\"\nunset KUBERNETES_SERVICE_HOST KUBERNETES_SERVICE_PORT\
-      \ KUBERNETES_PORT \\\n  KUBERNETES_PORT_443_TCP KUBERNETES_PORT_443_TCP_ADDR KUBERNETES_PORT_443_TCP_PORT \\\n  KUBERNETES_PORT_443_TCP_PROTO\
-      \ || true\necho \"Running: ${RUN_COMMAND}\"\nset +e\nif [ -n \"${TEST_TIMEOUT_SEC:-}\" ]; then\n  timeout \"${TEST_TIMEOUT_SEC}s\"\
-      \ bash -c \"${RUN_COMMAND}\"\nelse\n  eval \"${RUN_COMMAND}\"\nfi\nec=$?\nset -e\nfound=\nwhile IFS= read -r -d '' f;\
-      \ do\n  cp \"$f\" \"${ARTIFACTS}/${ARTIFACT_PREFIX}.xml\"\n  found=1\n  break\ndone < <(find \"$RESULTS_DIR\" -name\
-      \ '*unit*.xml' -print0 2>/dev/null || true)\nif [ -z \"$found\" ]; then\n  while IFS= read -r -d '' f; do\n    cp \"\
-      $f\" \"${ARTIFACTS}/${ARTIFACT_PREFIX}.xml\"\n    found=1\n    break\n  done < <(find \"$RESULTS_DIR\" -name 'junit.xml'\
-      \ -print0 2>/dev/null || true)\nfi\nif [ -z \"$found\" ]; then\n  while IFS= read -r -d '' f; do\n    cp \"$f\" \"${ARTIFACTS}/${ARTIFACT_PREFIX}.xml\"\
-      \n    found=1\n    break\n  done < <(find \"$RESULTS_DIR\" -name 'xunit*.xml' -print0 2>/dev/null || true)\nfi\nif [\
-      \ -z \"$found\" ]; then\n  while IFS= read -r -d '' f; do\n    cp \"$f\" \"${ARTIFACTS}/${ARTIFACT_PREFIX}.xml\"\n \
-      \   found=1\n    break\n  done < <(find \"$WORKING_DIR\" -maxdepth 3 -name 'xunit*.xml' -print0 2>/dev/null || true)\n\
-      fi\nif [ -z \"$found\" ]; then\n  if [ \"$ec\" -ne 0 ]; then\n    echo \"WARN: no JUnit under ${RESULTS_DIR}; writing\
-      \ synthetic failure\" >&2\n    PFX=\"${ARTIFACT_PREFIX:-${COMPONENT_ID}-smoke}\"\n    printf '<?xml version=\"1.0\"\
-      \ encoding=\"utf-8\"?>\\n<testsuite name=\"%s\" tests=\"1\" failures=\"1\" errors=\"0\" skipped=\"0\" time=\"0\">\\\
-      n  <testcase classname=\"%s\" name=\"execution_failure\" time=\"0\">\\n    <failure message=\"Component tests failed\
-      \ with exit %s (no JUnit produced)\">\\n      Check console logs for details.\\n    </failure>\\n  </testcase>\\n</testsuite>\\\
-      n' \"${COMPONENT_ID}\" \"${COMPONENT_ID}\" \"$ec\" > \"${ARTIFACTS}/${PFX}.xml\"\n  else\n    echo \"WARN: no JUnit\
-      \ under ${RESULTS_DIR}\" >&2\n  fi\nfi\necho \"$ec\" > \"${ARTIFACTS}/component-test.exit\"\nexit \"$ec\"\n"
+      ])\nif not repo.is_dir():\n    artifacts = os.environ.get(\"ARTIFACTS_DIR\", \"\")\n    if artifacts:\n        ad =\
+      \ Path(artifacts)\n        ad.mkdir(parents=True, exist_ok=True)\n        (ad / \"component-test.exit\").write_text(\"\
+      2\", encoding=\"ascii\")\n    print(f\"ERROR: {repo} missing - opendatahub-tests-prepare did not run\", file=sys.stderr)\n\
+      \    sys.exit(2)\nos.chdir(repo)\nos.execvp(sys.executable, [sys.executable, \"-m\", \"runners.run_component_pytest\"\
+      ])\n"
   - name: summarize-component-results
     displayName: Summarize this component
     onError: continue
@@ -233,6 +217,8 @@ spec:
       value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
     - name: ARTIFACTS_DIR
       value: $(workspaces.tests-shared.path)/tests-payload/results
+    - name: TEST_OUTPUT_PATH
+      value: $(results.TEST_OUTPUT.path)
     - name: SCRIPTS_REPO_ROOT
       value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
     script: '#!/usr/bin/env bash

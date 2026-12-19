@@ -94,21 +94,27 @@ def _tekton_step_exit(*, strict: int, passed: int) -> int:
     return strict if strict != 0 else 1
 
 
-def _component_tekton_step_exit(*, passed: int, failed: int) -> int:
-    """Component TaskRun exits 0 when JUnit counts exist, so Konflux renders TEST_OUTPUT.
+def _component_tekton_step_exit(*, strict: int, passed: int, failed: int) -> int:
+    """Component TaskRun is red (Tekton exit != 0) when zero tests passed.
 
-    Konflux UI derives status from TEST_OUTPUT only when the TaskRun condition is
-    Succeeded: FAILURE -> 'Test Failures', WARNING -> 'Test Warnings'. That status is not
-    the literal 'Failed', so the Results table renders with real counts instead of
-    "No results available due to failure". Pipeline redness is kept by the strict exit
-    (component-test.exit) that check-pipeline-test-gate reads.
+    Partial passes stay 0 so TEST_OUTPUT counts render next to the task; zero passed
+    fails the step so Konflux UI marks the component task red. check-pipeline-test-gate
+    still reads strict exit for pipeline-level policy.
     """
+    if passed > 0:
+        print(
+            f"Component TaskRun exit 0 ({passed} passed, {failed} failed in JUnit); "
+            "strict exit kept in component-test.exit for check-pipeline-test-gate",
+            flush=True,
+        )
+        return 0
+    tekton_ec = strict if strict not in (0, 2) else 1
     print(
-        f"Component TaskRun exit 0 ({passed} passed, {failed} failed in JUnit); "
-        "strict exit kept in component-test.exit for check-pipeline-test-gate",
+        f"Component TaskRun exit {tekton_ec} ({passed} passed, {failed} failed in JUnit): "
+        "zero tests passed — failing task",
         flush=True,
     )
-    return 0
+    return tekton_ec
 
 
 def _no_artifact_exit(raw_ec: int) -> tuple[int, int]:
@@ -170,12 +176,11 @@ def resolve_component_exit_codes(
 ) -> tuple[int, int]:
     """Return ``(strict_exit, tekton_step_exit)`` for one component smoke task.
 
-    Tekton step exits 0 whenever JUnit counts exist, even with 0 passed, so Konflux
-    renders TEST_OUTPUT with counts and a 'Test Failures' badge instead of hiding the
-    Results table behind a Failed TaskRun. No-JUnit and unreadable-JUnit runs still fail
-    the step; skip-only suites (version gate / prereq synthetic JUnit) fail as hollow
-    green. ``strict_exit`` is stored in ``component-test.exit`` and enforced by
-    check-pipeline-test-gate, keeping the pipeline red.
+    Tekton step exits 0 only when at least one test passed; with zero passed the step
+    fails so Konflux UI renders the component task red. Partial passes stay 0 so the
+    Results table renders next to a Succeeded TaskRun. skip-only suites (version gate /
+    prereq synthetic JUnit) also fail as hollow green. ``strict_exit`` is stored in
+    ``component-test.exit`` and enforced by check-pipeline-test-gate.
     """
     prefix = comp.get("artifact_prefix", "").strip()
     if not prefix:
@@ -202,4 +207,4 @@ def resolve_component_exit_codes(
         _nonzero_exit(raw_ec),
         artifacts_dir,
     )
-    return strict, _component_tekton_step_exit(passed=passed, failed=failed)
+    return strict, _component_tekton_step_exit(strict=strict, passed=passed, failed=failed)

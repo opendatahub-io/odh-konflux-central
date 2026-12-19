@@ -34,8 +34,8 @@ class ComponentSmokeFlagRefreshTest(unittest.TestCase):
             "components": [
                 {"id": "mlflow"},
                 {"id": "ogx"},
-                {"id": "llama_stack", "version_skip_reason": "maxRhoai=3.4"},
-                {"id": "ai_safety", "version_skip_reason": "maxRhoai=3.4"},
+                {"id": "rhai_db_operator", "version_skip_reason": "minRhoai=3.7"},
+                {"id": "ai_gateway", "version_skip_reason": "minRhoai=3.6"},
                 {"id": "ai_safety_evalhub"},
             ],
         }
@@ -43,8 +43,8 @@ class ComponentSmokeFlagRefreshTest(unittest.TestCase):
             plan, run_component_tests=True, catalog_component_ids=self.catalog_ids
         )
         self.assertTrue(flags["mlflow"])
-        self.assertFalse(flags["llama_stack"])
-        self.assertFalse(flags["ai_safety"])
+        self.assertFalse(flags["rhai_db_operator"])
+        self.assertFalse(flags["ai_gateway"])
         self.assertTrue(flags["ai_safety_evalhub"])
         self.assertTrue(flags["ogx"])
 
@@ -56,14 +56,14 @@ class ComponentSmokeFlagRefreshTest(unittest.TestCase):
 
     def test_version_skipped_entries_and_summary(self) -> None:
         plan = {
-            "operator_version": "3.5.0-ea.2",
+            "operator_version": "3.6.0-ea.2",
             "components": [
-                {"id": "llama_stack", "version_skip_reason": "maxRhoai=3.4"},
+                {"id": "rhai_db_operator", "version_skip_reason": "minRhoai=3.7"},
             ],
         }
         entries = version_skipped_entries(plan)
         self.assertEqual(len(entries), 1)
-        self.assertIn("llama_stack", format_version_skipped_summary(entries))
+        self.assertIn("rhai_db_operator", format_version_skipped_summary(entries))
 
     def test_write_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -71,12 +71,12 @@ class ComponentSmokeFlagRefreshTest(unittest.TestCase):
             plan = {
                 "operator_version": "3.5.0-ea.2",
                 "components": [
-                    {"id": "ai_safety", "version_skip_reason": "maxRhoai=3.4"},
+                    {"id": "rhai_db_operator", "version_skip_reason": "minRhoai=3.7"},
                 ],
             }
             write_version_skipped_manifest(path, plan)
             doc = json.loads(path.read_text(encoding="utf-8"))
-            self.assertEqual(doc["components"][0]["id"], "ai_safety")
+            self.assertEqual(doc["components"][0]["id"], "rhai_db_operator")
             self.assertIn("summary", doc)
 
     def test_refresh_step_writes_tekton_results(self) -> None:
@@ -90,7 +90,7 @@ class ComponentSmokeFlagRefreshTest(unittest.TestCase):
                         "operator_version": "3.5.0-ea.2",
                         "components": [
                             {"id": "mlflow"},
-                            {"id": "llama_stack", "version_skip_reason": "maxRhoai=3.4"},
+                            {"id": "rhai_db_operator", "version_skip_reason": "minRhoai=3.7"},
                         ],
                     }
                 ),
@@ -108,7 +108,7 @@ class ComponentSmokeFlagRefreshTest(unittest.TestCase):
             with patch.dict(os.environ, env, clear=True):
                 self.assertEqual(refresh_main(), 0)
             self.assertEqual((results / "RUN_SMOKE_mlflow_PATH").read_text(), "true")
-            self.assertEqual((results / "RUN_SMOKE_llama_stack_PATH").read_text(), "false")
+            self.assertEqual((results / "RUN_SMOKE_rhai_db_operator_PATH").read_text(), "false")
 
 if __name__ == "__main__":
     raise SystemExit(unittest.main())

@@ -68,6 +68,18 @@ class PackagemanifestWaitTest(unittest.TestCase):
             csv = iav.wait_packagemanifest_ready("rhods-operator", "rhoai-catalog-dev", "beta", 200)
         self.assertEqual(csv, "rhods-operator.3.5.0-ea.2")
 
+    def test_patch_oc_wait_sh_updates_default_namespace(self) -> None:
+        for namespace_line in ('local namespace="${2:-default}"', 'local namespace="${2}"'):
+            with self.subTest(namespace_line=namespace_line), tempfile.TemporaryDirectory() as tmp:
+                utils = Path(tmp) / "utils"
+                utils.mkdir()
+                oc_wait = utils / "oc_wait.sh"
+                oc_wait.write_text(f"oc_wait_for_csv() {{\n    {namespace_line}\n}}\n", encoding="utf-8")
+
+                iav.patch_oc_wait_sh(Path(tmp), "redhat-ods-operator")
+
+                self.assertIn('local namespace="${2:-redhat-ods-operator}"', oc_wait.read_text(encoding="utf-8"))
+
     def test_patch_oc_wait_csv_timeout(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             utils = Path(tmp) / "utils"
@@ -84,19 +96,20 @@ class PackagemanifestWaitTest(unittest.TestCase):
             self.assertIn("for i in {1..10};", text)
 
     def test_patch_oc_wait_install_plan_timeout(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            utils = Path(tmp) / "utils"
-            utils.mkdir()
-            oc_wait = utils / "oc_wait.sh"
-            oc_wait.write_text(
-                "oc_wait_for_ip() {\n  for i in {1..10}; do\n    echo wait\n  done\n"
-                "oc_wait_for_csv() {\n  for i in {1..10}; do\n    echo csv\n  done\n",
-                encoding="utf-8",
-            )
-            iav.patch_oc_wait_install_plan_timeout(Path(tmp), retries=90)
-            text = oc_wait.read_text(encoding="utf-8")
-            self.assertIn("for i in {1..90};", text)
-            self.assertIn("oc_wait_for_csv() {\n  for i in {1..10};", text)
+        for ip_loop in ("{1..10};", "{1..60};"):
+            with self.subTest(ip_loop=ip_loop), tempfile.TemporaryDirectory() as tmp:
+                utils = Path(tmp) / "utils"
+                utils.mkdir()
+                oc_wait = utils / "oc_wait.sh"
+                oc_wait.write_text(
+                    f"oc_wait_for_ip() {{\n  for i in {ip_loop} do\n    echo wait\n  done\n"
+                    "oc_wait_for_csv() {\n  for i in {1..10}; do\n    echo csv\n  done\n",
+                    encoding="utf-8",
+                )
+                iav.patch_oc_wait_install_plan_timeout(Path(tmp), retries=90)
+                text = oc_wait.read_text(encoding="utf-8")
+                self.assertIn("for i in {1..90};", text)
+                self.assertIn("oc_wait_for_csv() {\n  for i in {1..10};", text)
 
     def test_patch_manifest_install_plan_automatic(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -499,4 +512,3 @@ class BundleUnpackEphcDefaultsTest(unittest.TestCase):
             text = manifest.read_text(encoding="utf-8")
             self.assertIn('operatorframework.io/bundle-unpack-timeout: "45m"', text)
             self.assertIn('operatorframework.io/bundle-unpack-min-retry-interval: "3m"', text)
-

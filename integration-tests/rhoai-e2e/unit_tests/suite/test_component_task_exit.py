@@ -152,8 +152,8 @@ class ComponentTaskExitTest(unittest.TestCase):
             self.assertEqual(strict, 1)
             self.assertEqual(tekton, 1)
 
-    def test_zero_pass_keeps_tekton_exit_zero_for_visible_counts(self) -> None:
-        """0 passed with real JUnit counts: TaskRun succeeds so Konflux renders TEST_OUTPUT."""
+    def test_zero_pass_fails_tekton_step_for_red_badge(self) -> None:
+        """0 passed with real JUnit counts: TaskRun fails so Konflux renders the task red."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "workbenches-smoke.xml").write_text(
@@ -170,7 +170,7 @@ class ComponentTaskExitTest(unittest.TestCase):
                 artifacts_dir=root,
             )
             self.assertEqual(strict, 1)
-            self.assertEqual(tekton, 0)
+            self.assertEqual(tekton, 1)
 
     def test_unreadable_junit_file_fails_tekton_step(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

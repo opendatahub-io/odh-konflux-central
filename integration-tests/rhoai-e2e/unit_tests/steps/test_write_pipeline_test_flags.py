@@ -106,6 +106,7 @@ class WritePipelineTestFlagsMinimalDepsTest(unittest.TestCase):
         self.assertEqual(self._last_results["RUN_OPENDATAHUB_TESTS"], "true")
 
     def test_trainer_smoke_sets_distributed_workloads_flag(self) -> None:
+
         self.assertEqual(
             self._run(
                 product="",
@@ -161,12 +162,12 @@ class WritePipelineTestFlagsMinimalDepsTest(unittest.TestCase):
         self.assertEqual(self._last_results["RUN_MINIMAL_DEPS"], "true")
         self.assertEqual(self._last_results["RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS"], "true")
 
-    def test_external_kubeconfig_skips_install_dep_for_llama_stack_smoke(self) -> None:
+    def test_external_kubeconfig_skips_install_dep_for_trainer_smoke(self) -> None:
         self.assertEqual(
             self._run(
                 product="",
                 tests="smoke",
-                components="llama_stack",
+                components="trainer",
                 external_kubeconfig_secret="my-kubeconfig",
             ),
             0,
@@ -174,8 +175,8 @@ class WritePipelineTestFlagsMinimalDepsTest(unittest.TestCase):
         self.assertEqual(self._last_results["RUN_INSTALL_DEP_OPERATORS"], "false")
         self.assertEqual(self._last_results["RUN_MINIMAL_DEPS"], "false")
 
-    def test_product_existing_llama_stack_smoke_skips_install_dep_operators(self) -> None:
-        self.assertEqual(self._run(product="", tests="smoke", components="llama_stack"), 0)
+    def test_product_existing_trainer_smoke_skips_install_dep_operators(self) -> None:
+        self.assertEqual(self._run(product="", tests="smoke", components="trainer"), 0)
         self.assertEqual(self._last_results["RUN_INSTALL_DEP_OPERATORS"], "false")
         self.assertEqual(self._last_results["RUN_MINIMAL_DEPS"], "false")
 

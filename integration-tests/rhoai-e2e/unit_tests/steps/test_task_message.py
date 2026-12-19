@@ -97,7 +97,7 @@ def test_build_task_message_prepare_includes_version_skipped(
         json.dumps(
             {
                 "summary": "version-skipped 2 component(s) on RHOAI 3.5.0-ea.2: "
-                "llama_stack (maxRhoai=3.4), ai_safety (maxRhoai=3.4)",
+                "ai_safety_lmeval (minRhoai=3.5), rhai_db_operator (minRhoai=3.7)",
             }
         ),
         encoding="utf-8",
