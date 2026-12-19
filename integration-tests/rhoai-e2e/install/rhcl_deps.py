@@ -22,14 +22,12 @@ from install.operator_install_scripts_checkout import resolve_olminstall_dir
 _RHCL_NS = "kuadrant-system"
 _RHCL_SUB = "rhcl-operator"
 _RHCL_MANIFEST = "resources/install-rhcl-operator.yaml"
-_FALLBACK_RHCL_CSV = "rhcl-operator.v1.3.4"
+_FALLBACK_RHCL_CSV = "rhcl-operator.v1.5.0"
 _DEFAULT_TIMEOUT_SEC = 600
 _DEFAULT_RHCL_POST_INSTALL_RETRY_TIMEOUT_SEC = 900
 _RECOVERY_POST_INSTALL_TIMEOUT_CAP_SEC = 600
 _STARTING_CSV_RE = re.compile(r'^\s*startingCSV:\s*"?([^"\s]+)"?\s*$')
-_RHCL_CSV_VERSION_RE = re.compile(r"rhcl-operator\.v?(\d+(?:\.\d+)*)", re.IGNORECASE)
-# RHCL 1.5+ deploys Authorino via workload/CR, not an authorino-operator OLM CSV.
-_RHCL_WORKLOAD_AUTHORINO_MIN = (1, 5)
+# RHCL 1.5+ deploys Authorino via workload/CR; no authorino-operator OLM CSV expected.
 _KUADRANT_STACK_CSV_PREFIXES = (
     "rhcl-operator",
     "authorino-operator",
@@ -462,37 +460,20 @@ def _succeeded_rhcl_csv_name() -> str | None:
     return name if _csv_phase(name) == "Succeeded" else None
 
 
-def _rhcl_csv_version_tuple(csv_name: str) -> tuple[int, ...]:
-    match = _RHCL_CSV_VERSION_RE.search((csv_name or "").strip())
-    if not match:
-        return (0,)
-    return tuple(int(part) for part in match.group(1).split("."))
-
-
-def _rhcl_authorino_via_workload(csv_name: str) -> bool:
-    return _rhcl_csv_version_tuple(csv_name) >= _RHCL_WORKLOAD_AUTHORINO_MIN
-
-
 def _rhcl_csv_succeeded(csv_name: str) -> bool:
     name = (csv_name or "").strip()
     return bool(name) and _csv_phase(name) == "Succeeded"
 
 
 def _rhcl_pre_post_install_ready(csv_name: str) -> bool:
-    """RHCL CSV Succeeded; Authorino OLM CSV only before RHCL 1.5 (workload/TLS via post-install)."""
-    if not _rhcl_csv_succeeded(csv_name):
-        return False
-    if _rhcl_authorino_via_workload(csv_name):
-        return True
-    return pick_succeeded_csv_version(_RHCL_NS, "authorino-operator", timeout=30) is not None
+    """RHCL CSV Succeeded (Authorino arrives via post-install workload)."""
+    return _rhcl_csv_succeeded(csv_name)
 
 
 def _authorino_stack_ready_for_rhcl_csv(csv_name: str) -> bool:
-    if _rhcl_authorino_via_workload(csv_name):
-        from components.maas_billing.auth import authorino_workload_deployed
+    from components.maas_billing.auth import authorino_workload_deployed
 
-        return authorino_workload_deployed()
-    return pick_succeeded_csv_version(_RHCL_NS, "authorino-operator", timeout=30) is not None
+    return authorino_workload_deployed()
 
 
 def _reconcile_authorino_after_rhcl_workload(*, timeout_sec: int) -> None:
@@ -516,7 +497,7 @@ def _reconcile_authorino_after_rhcl_workload(*, timeout_sec: int) -> None:
 
 
 def rhcl_stack_functional(*, csv_name: str | None = None) -> bool:
-    """True when RHCL CSV is Succeeded and Authorino is ready (CSV or workload per RHCL version)."""
+    """True when RHCL CSV is Succeeded and the Authorino workload is deployed."""
     name = (csv_name or _subscription_current_csv()).strip()
     if not _rhcl_csv_succeeded(name):
         return False
@@ -662,24 +643,14 @@ def _wait_rhcl_operators_ready(target_csv: str, *, timeout_sec: int) -> None:
         current = _subscription_current_csv()
         if current and _rhcl_pre_post_install_ready(current):
             label = current if current != target_csv else target_csv
-            authorino_note = (
-                "authorino via post-install"
-                if _rhcl_authorino_via_workload(label)
-                else "authorino-operator"
-            )
-            print(f"✓ RHCL operator ready ({label} + {authorino_note})", flush=True)
+            print(f"✓ RHCL operator ready ({label} + authorino workload)", flush=True)
             return
 
         if not current:
             installed = _succeeded_rhcl_csv_name()
             if installed and _rhcl_pre_post_install_ready(installed):
-                authorino_note = (
-                    "authorino via post-install"
-                    if _rhcl_authorino_via_workload(installed)
-                    else "authorino-operator"
-                )
                 print(
-                    f"✓ RHCL operator ready ({installed} + {authorino_note}; "
+                    f"✓ RHCL operator ready ({installed} + authorino workload; "
                     f"subscription currentCSV unset)",
                     flush=True,
                 )
@@ -687,13 +658,9 @@ def _wait_rhcl_operators_ready(target_csv: str, *, timeout_sec: int) -> None:
 
         effective_csv = current or _succeeded_rhcl_csv_name() or target_csv
         rhcl_phase = _csv_phase(effective_csv) if effective_csv else ""
-        if effective_csv and _rhcl_authorino_via_workload(effective_csv):
-            from components.maas_billing.auth import authorino_workload_deployed
+        from components.maas_billing.auth import authorino_workload_deployed
 
-            authorino_state = "ready" if authorino_workload_deployed() else "pending"
-        else:
-            authorino_ver = pick_succeeded_csv_version(_RHCL_NS, "authorino-operator", timeout=15)
-            authorino_state = authorino_ver or "pending"
+        authorino_state = "ready" if authorino_workload_deployed() else "pending"
         if int(time.time()) % 30 < 12:
             print(
                 f"Waiting for RHCL operators "
@@ -727,6 +694,7 @@ def ensure_rhcl_operator_for_maas(*, olm_dir: Path | None = None) -> None:
             )
         else:
             print(f"✓ RHCL operator already at {target_csv}", flush=True)
+        _delete_stuck_kuadrant_stack_csvs(keep_csv=current or target_csv)
         return
 
     sub = oc_run(

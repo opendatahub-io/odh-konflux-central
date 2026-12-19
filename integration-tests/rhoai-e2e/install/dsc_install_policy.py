@@ -20,7 +20,6 @@ from suite.tests_config import _load_yaml_document
 @dataclass(frozen=True)
 class SmokeDscMapping:
     keys: tuple[str, ...]
-    pre35_extra_keys: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -96,12 +95,7 @@ def _parse_smoke_components(raw: Any, path: Path) -> dict[str, SmokeDscMapping]:
             label=f"smokeComponents.{smoke_id}.keys",
             required=True,
         )
-        pre35 = _parse_string_list(
-            entry.get("pre35ExtraKeys"),
-            path=path,
-            label=f"smokeComponents.{smoke_id}.pre35ExtraKeys",
-        )
-        out[smoke_id.strip()] = SmokeDscMapping(keys=keys, pre35_extra_keys=pre35)
+        out[smoke_id.strip()] = SmokeDscMapping(keys=keys)
     return out
 
 
@@ -234,9 +228,6 @@ def resolve_managed_dsc_keys(
     """Return DSC component keys that should be Managed for the given smoke selection."""
     policy = _active_policy()
     ids = {c.strip() for c in components_csv.split(",") if c.strip()}
-    compare_ver, is_numeric = normalize_version_for_enablement(operator_version)
-    pre35 = is_numeric and _compare_version_strings(compare_ver, "3.5") < 0
-
     managed: set[str] = set()
     if for_install:
         # Install Tekton image may lack PyYAML/yq; versionBands.installRemoved covers 3.5+ deferrals.
@@ -250,12 +241,10 @@ def resolve_managed_dsc_keys(
         if mapping is None:
             continue
         managed.update(mapping.keys)
-        if pre35:
-            managed.update(mapping.pre35_extra_keys)
 
     if for_install and operator_version.strip():
         managed -= _install_removed_for_version(operator_version, policy)
-    if "ogx" in ids and "llama_stack" not in ids:
+    if "ogx" in ids:
         managed.discard("llamastackoperator")
     if managed and operator_version.strip():
         _maybe_validate_managed_keys_against_chart(managed, operator_version)
@@ -299,7 +288,6 @@ def stale_removed_dsc_keys_for_smoke(components_csv: str, operator_version: str 
     policy = _active_policy()
     managed = resolve_managed_dsc_keys(components_csv, operator_version, for_install=False)
     stale = set(_install_removed_for_version(operator_version, policy)) - managed
-    stale.add("llamastackoperator")
     if "ogx" not in managed:
         stale.add("ogx")
     return frozenset(stale)

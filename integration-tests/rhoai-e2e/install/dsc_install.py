@@ -152,7 +152,6 @@ def dsc_resource_kind(*, force_refresh: bool = False) -> str:
 _DSC_COMPONENT_KEYS = (
     "dashboard",
     "workbenches",
-    "trainingoperator",
     "trainer",
     "aipipelines",
     "kserve",
@@ -161,7 +160,6 @@ _DSC_COMPONENT_KEYS = (
     "kueue",
     "modelregistry",
     "trustyai",
-    "llamastackoperator",
     "mlflowoperator",
     "ogx",
     "sparkoperator",
@@ -290,13 +288,13 @@ def _install_requires_dashboard_gateway() -> bool:
 
 def _smoke_components_need_servicemesh(components_csv: str) -> bool:
     ids = {c.strip() for c in components_csv.split(",") if c.strip()}
-    return bool(ids & {"model_server", "model_runtime", "maas_billing", "ai_safety", "dashboard_cypress"})
+    return bool(ids & {"model_server", "model_runtime", "maas_billing", "dashboard_cypress", "ai_safety_evalhub", "ai_safety_guardrails", "ai_safety_lmeval", "ai_safety_trustyai_operator", "ai_safety_trustyai_service"})
 
 
 def smoke_components_use_kserve_raw_deployment(components_csv: str) -> bool:
     """EPHC smoke uses KServe RawDeployment to avoid Serverless/Service Mesh operators."""
     ids = {c.strip() for c in components_csv.split(",") if c.strip()}
-    return bool(ids & {"model_server", "model_runtime", "maas_billing", "ai_safety"})
+    return bool(ids & {"model_server", "model_runtime", "maas_billing", "ai_safety_evalhub", "ai_safety_guardrails", "ai_safety_lmeval", "ai_safety_trustyai_operator", "ai_safety_trustyai_service"})
 
 
 def _kserve_raw_deployment_patch() -> dict[str, Any]:
@@ -822,7 +820,6 @@ def batch_ensure_dsc_managed_for_smoke(component_ids: set[str]) -> None:
     csv = ",".join(sorted(component_ids))
     if (
         "ogx" in component_ids
-        and "llama_stack" not in component_ids
         and dsc_component_management_state("llamastackoperator") == "Managed"
     ):
         ensure_dsc_component_removed("llamastackoperator")

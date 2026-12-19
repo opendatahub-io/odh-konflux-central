@@ -96,9 +96,19 @@ class InstallMinimalDepsTest(unittest.TestCase):
             return_value=True,
         )
         cls._wait_servicemesh_csv_patcher.start()
+        cls._servicemesh_apply_patcher = patch(
+            "install.install_minimal_deps.ensure_servicemesh_operator",
+        )
+        cls._servicemesh_apply_patcher.start()
+        cls._mariadb_apply_patcher = patch(
+            "install.install_minimal_deps.ensure_mariadb_operator",
+        )
+        cls._mariadb_apply_patcher.start()
 
     @classmethod
     def tearDownClass(cls) -> None:
+        cls._mariadb_apply_patcher.stop()
+        cls._servicemesh_apply_patcher.stop()
         cls._wait_servicemesh_csv_patcher.stop()
         cls._approve_installplans_patcher.stop()
         cls._reconcile_servicemesh_patcher.stop()

@@ -18,7 +18,6 @@ _SUITE_DISPLAY_NAMES: dict[str, str] = {
     "workbenches-smoke": "Workbenches",
     "ai-hub-smoke": "AI Hub",
     "model-registry-smoke": "Model Registry",
-    "llama_stack-smoke": "Llama Stack",
     "model_server-smoke": "Model Server",
     "model_runtime-smoke": "Model Runtime",
     "maas_billing-smoke": "MaaS Billing",
@@ -26,7 +25,6 @@ _SUITE_DISPLAY_NAMES: dict[str, str] = {
     "kuberay-smoke": "KubeRay",
     "mlflow-smoke": "MLflow",
     "ogx-smoke": "OGX",
-    "ai_safety-smoke": "AI Safety",
     "dashboard-cypress-smoke": "Dashboard Cypress",
 }
 
@@ -46,7 +44,6 @@ _ARTIFACT_TO_COMPONENT: dict[str, str] = {
     # model_registry pytest uses junit_suite_name=ai-hub; both map to catalog id model_registry.
     "ai-hub-smoke": "model_registry",
     "model-registry-smoke": "model_registry",
-    "llama_stack-smoke": "llama_stack",
     "model_server-smoke": "model_server",
     "model_runtime-smoke": "model_runtime",
     "maas_billing-smoke": "maas_billing",
@@ -54,7 +51,6 @@ _ARTIFACT_TO_COMPONENT: dict[str, str] = {
     "kuberay-smoke": "kuberay",
     "mlflow-smoke": "mlflow",
     "ogx-smoke": "ogx",
-    "ai_safety-smoke": "ai_safety",
     "dashboard-cypress-smoke": "dashboard_cypress",
 }
 
@@ -69,8 +65,6 @@ SMOKE_CATALOG_COMPONENT_IDS: tuple[str, ...] = (
     "kuberay",
     "mlflow",
     "ogx",
-    "ai_safety",
-    "llama_stack",
     "dashboard_cypress",
 )
 

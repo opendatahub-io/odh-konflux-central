@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 
+from install.approve_transitive_installplans import approve_pending_installplans
 from install.dsc_install import components_need_models_as_service, oc_run
 
 _KEDA_NAMESPACE = "openshift-keda"
@@ -58,19 +59,9 @@ def _rhcl_csv_for_maas_dependency_probe() -> str:
 
 
 def maas_dependency_operators_ready() -> bool:
-    from install.rhcl_deps import (
-        _rhcl_authorino_via_workload,
-        rhcl_operators_ready,
-        rhcl_stack_functional,
-        rhcl_starting_csv,
-    )
+    from install.rhcl_deps import rhcl_stack_functional
 
-    csv_name = _rhcl_csv_for_maas_dependency_probe()
-    if _rhcl_authorino_via_workload(csv_name):
-        return rhcl_stack_functional(csv_name=csv_name)
-    if not _authorino_crd_available() or not _authorino_cr_exists():
-        return False
-    return rhcl_operators_ready(rhcl_starting_csv())
+    return rhcl_stack_functional(csv_name=_rhcl_csv_for_maas_dependency_probe())
 
 
 def _keda_operator_pod_ready() -> bool:
@@ -735,3 +726,130 @@ def finalize_dependency_operators_after_setup_script(olm_dir: Path, setup_rc: in
         print("✓ MaaS dependency operators ready after setup-dependencies recovery", flush=True)
         return 2 if had_warnings else 0
     return rc if rc != 0 else 1
+
+# Jenkins InstallDeps parity (vars/disconnectedCluster.groovy): Service Mesh Operator 3 and
+# MariaDB Operator install unconditionally before dependency setup; subscriptions applied when
+# missing, InstallPlans approved, CSV waited to Succeeded.
+_OPERATORS_NS = "openshift-operators"
+_SERVICEMESH3_SUBSCRIPTION = "servicemeshoperator3"
+_MARIADB_SUBSCRIPTION = "mariadb-operator"
+_MARIADB_STARTING_CSV = "mariadb-operator.v25.8.2"
+
+
+def _subscription_exists(name: str, namespace: str) -> bool:
+    r = oc_run(
+        ["get", "subscription", name, "-n", namespace],
+        check=False,
+        capture_output=True,
+        timeout=30,
+    )
+    return r.returncode == 0
+
+
+def _apply_subscription(name: str, namespace: str, channel: str, source: str, starting_csv: str) -> None:
+    lines = [
+        "apiVersion: operators.coreos.com/v1alpha1",
+        "kind: Subscription",
+        "metadata:",
+        f"  name: {name}",
+        f"  namespace: {namespace}",
+        "spec:",
+        f"  channel: {channel}",
+        "  installPlanApproval: Manual",
+        f"  name: {name}",
+        f"  source: {source}",
+        "  sourceNamespace: openshift-marketplace",
+    ]
+    if starting_csv:
+        lines.append(f"  startingCSV: {starting_csv}")
+    manifest = "\n".join(lines) + "\n"
+    apply = oc_run(
+        ["apply", "-f", "-"],
+        stdin_text=manifest,
+        check=False,
+        capture_output=True,
+        timeout=60,
+    )
+    if apply.returncode != 0:
+        err = (apply.stderr or apply.stdout or "").strip()
+        raise RuntimeError(f"Could not apply {name} Subscription: {err or 'unknown error'}")
+
+
+def _approve_and_wait_csv(
+    *,
+    operator: str,
+    namespace: str,
+    prefixes: tuple[str, ...] | None,
+    timeout_sec: int,
+    label: str,
+) -> None:
+    from install.install_and_verify import pick_succeeded_csv_version
+
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        approved = approve_pending_installplans(namespace, allowed_csv_prefixes=prefixes)
+        if approved:
+            print(f"✓ Approved {approved} {label} InstallPlan(s)", flush=True)
+        if pick_succeeded_csv_version(namespace, operator, timeout=20):
+            print(f"✓ {operator} CSV is Succeeded in {namespace}", flush=True)
+            return
+        time.sleep(10)
+    raise RuntimeError(f"{operator} CSV not Succeeded in {namespace} within {timeout_sec}s")
+
+
+def ensure_servicemesh_operator() -> None:
+    """Apply servicemeshoperator3 (stable channel, Manual) when missing, wait for CSV Succeeded.
+
+    Existing subscriptions keep their channel; only InstallPlans are approved and the CSV
+    waited on. Jenkins reference: resources/install-servicemeshoperator3.yaml.
+    """
+    timeout = int(os.environ.get("SERVICEMESHOPERATOR3_READY_TIMEOUT_SEC", "600"))
+    if _subscription_exists(_SERVICEMESH3_SUBSCRIPTION, _OPERATORS_NS):
+        print("✓ servicemeshoperator3 Subscription already present", flush=True)
+    else:
+        _apply_subscription(
+            _SERVICEMESH3_SUBSCRIPTION, _OPERATORS_NS, "stable", "redhat-operators", ""
+        )
+        print("✓ Applied servicemeshoperator3 Subscription (stable, Manual)", flush=True)
+    _approve_and_wait_csv(
+        operator=_SERVICEMESH3_SUBSCRIPTION,
+        namespace=_OPERATORS_NS,
+        prefixes=None,  # default gateway-stack allowlist covers servicemesh/kiali/tempo/...
+        timeout_sec=timeout,
+        label="Service Mesh",
+    )
+
+
+def ensure_mariadb_operator() -> None:
+    """Apply mariadb-operator (community-operators, Manual, pinned startingCSV) unconditionally.
+
+    Jenkins reference: resources/install-mariadb-operator.yaml; the startingCSV pin is
+    intentional because it depends on exact mirrored images.
+    """
+    from install.install_and_verify import pick_succeeded_csv_version
+
+    timeout = int(os.environ.get("MARIADB_OPERATOR_READY_TIMEOUT_SEC", "600"))
+    if pick_succeeded_csv_version(_OPERATORS_NS, _MARIADB_SUBSCRIPTION, timeout=15):
+        print("✓ mariadb-operator CSV already Succeeded — skipping apply", flush=True)
+        return
+    if _subscription_exists(_MARIADB_SUBSCRIPTION, _OPERATORS_NS):
+        print("✓ mariadb-operator Subscription already present", flush=True)
+    else:
+        _apply_subscription(
+            _MARIADB_SUBSCRIPTION,
+            _OPERATORS_NS,
+            "alpha",
+            "community-operators",
+            _MARIADB_STARTING_CSV,
+        )
+        print(
+            f"✓ Applied mariadb-operator Subscription (alpha, Manual, pinned {_MARIADB_STARTING_CSV})",
+            flush=True,
+        )
+    _approve_and_wait_csv(
+        operator=_MARIADB_SUBSCRIPTION,
+        namespace=_OPERATORS_NS,
+        prefixes=("mariadb-operator",),
+        timeout_sec=timeout,
+        label="MariaDB",
+    )

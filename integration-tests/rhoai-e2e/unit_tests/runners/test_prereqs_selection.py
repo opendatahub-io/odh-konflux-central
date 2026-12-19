@@ -37,8 +37,8 @@ class SelectedComponentIdsTest(unittest.TestCase):
                     "components": [
                         {"id": "ogx"},
                         {
-                            "id": "llama_stack",
-                            "version_skip_reason": "maxRhoai=3.4",
+                            "id": "rhai_db_operator",
+                            "version_skip_reason": "minRhoai=3.7",
                         },
                     ],
                 },
@@ -48,7 +48,7 @@ class SelectedComponentIdsTest(unittest.TestCase):
         try:
             with patch.dict(
                 os.environ,
-                {"COMPONENT_TEST_PLAN_JSON": plan_path, "COMPONENTS_CSV": "ignored,llama_stack"},
+                {"COMPONENT_TEST_PLAN_JSON": plan_path, "COMPONENTS_CSV": "ignored,rhai_db_operator"},
             ):
                 self.assertEqual(_selected_component_ids(), {"ogx"})
         finally:

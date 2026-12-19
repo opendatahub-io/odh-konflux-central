@@ -66,27 +66,23 @@ class BuildDscSmokeYamlTest(unittest.TestCase):
         self.assertIn("    feastoperator:\n      managementState: Managed", yaml_doc)
         self.assertNotIn("      modelsAsService:", yaml_doc)
 
-    def test_llama_stack_enables_llamastackoperator(self) -> None:
-        yaml_doc = _build_dsc_smoke_yaml("llama_stack")
-        self.assertIn("    llamastackoperator:", yaml_doc)
-
-    def test_trainer_enables_trainer_trainingoperator(self) -> None:
+    def test_trainer_enables_trainer(self) -> None:
         yaml_doc = _build_dsc_smoke_yaml("trainer", operator_version="3.4.0")
         self.assertIn("    trainer:\n      managementState: Managed", yaml_doc)
-        self.assertIn("    trainingoperator:\n      managementState: Managed", yaml_doc)
+        self.assertNotIn("trainingoperator:", yaml_doc)
         self.assertIn("    kueue:\n      managementState: Removed", yaml_doc)
 
-    def test_trainer_35_install_defers_trainingoperator(self) -> None:
+    def test_trainer_35_install_renders_trainer_managed(self) -> None:
         yaml_doc = _build_dsc_smoke_yaml(
             "trainer",
             defer_for_install=True,
             operator_version="3.5.0-ea.2",
         )
         self.assertIn("    trainer:\n      managementState: Managed", yaml_doc)
-        self.assertIn("    trainingoperator:\n      managementState: Removed", yaml_doc)
+        self.assertNotIn("trainingoperator:", yaml_doc)
 
-    def test_35_install_defers_ogx_llama_spark(self) -> None:
-        csv = "ogx,llama_stack,spark_operator,trainer,workbenches"
+    def test_35_install_defers_ogx_spark(self) -> None:
+        csv = "ogx,spark_operator,trainer,workbenches"
         yaml_doc = _build_dsc_smoke_yaml(
             csv,
             defer_for_install=True,
@@ -94,35 +90,15 @@ class BuildDscSmokeYamlTest(unittest.TestCase):
             enable_models_as_service=False,
         )
         self.assertIn("    ogx:\n      managementState: Removed", yaml_doc)
-        self.assertIn("    llamastackoperator:\n      managementState: Removed", yaml_doc)
+        self.assertNotIn("llamastackoperator:", yaml_doc)
         self.assertIn("    sparkoperator:\n      managementState: Removed", yaml_doc)
         self.assertIn("    trainer:\n      managementState: Managed", yaml_doc)
-        self.assertIn("    trainingoperator:\n      managementState: Removed", yaml_doc)
+        self.assertNotIn("trainingoperator:", yaml_doc)
         self.assertIn("    workbenches:\n      managementState: Managed", yaml_doc)
 
     def test_ogx_enables_ogx_component(self) -> None:
         yaml_doc = _build_dsc_smoke_yaml("ogx")
         self.assertIn("    ogx:\n      managementState: Managed", yaml_doc)
-
-    def test_distributed_workloads_enables_trainer_ray_on_36(self) -> None:
-        with _NO_VERSION_GATING_PATCH:
-            yaml_doc = _build_dsc_smoke_yaml(
-                "distributed_workloads",
-                operator_version="3.6.0-ea.1",
-            )
-        self.assertIn("    trainer:\n      managementState: Managed", yaml_doc)
-        self.assertIn("    ray:\n      managementState: Managed", yaml_doc)
-        self.assertIn("    trainingoperator:\n      managementState: Removed", yaml_doc)
-        self.assertIn("    kueue:\n      managementState: Removed", yaml_doc)
-
-    def test_distributed_workloads_pre35_includes_trainingoperator(self) -> None:
-        yaml_doc = _build_dsc_smoke_yaml(
-            "distributed_workloads",
-            operator_version="3.4.0",
-        )
-        self.assertIn("    trainingoperator:\n      managementState: Managed", yaml_doc)
-        self.assertIn("    trainer:\n      managementState: Managed", yaml_doc)
-        self.assertIn("    ray:\n      managementState: Managed", yaml_doc)
 
     def test_spark_operator_enables_sparkoperator(self) -> None:
         yaml_doc = _build_dsc_smoke_yaml("spark_operator")

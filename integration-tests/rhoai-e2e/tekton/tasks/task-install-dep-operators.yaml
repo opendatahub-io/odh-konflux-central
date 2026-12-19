@@ -5,9 +5,10 @@ metadata:
 spec:
   description: >-
     Install dependency operators and cluster prerequisites before the main
-    operator install: setup-dependencies.sh, RHCL pin, Llama Stack sidecars,
-    and optional component cluster prep (DSC, MaaS gateway, LDAP) when
-    INSTALL_DEPENDENCIES is set on an external cluster.
+    operator install: setup-dependencies.sh, RHCL pin, Service Mesh Operator 3
+    and MariaDB operator (applied when missing, like Jenkins), Llama Stack
+    sidecars, and optional component cluster prep (DSC, MaaS gateway, LDAP)
+    when INSTALL_DEPENDENCIES is set on an external cluster.
   workspaces:
     - name: tests-shared
   params:
@@ -56,6 +57,9 @@ spec:
       default: "false"
       description: >-
         Set to "true" only when git clone requires bypassing TLS certificate verification.
+    - name: RHCL_OPERATOR_STARTING_CSV
+      type: string
+      default: "rhcl-operator.v1.5.0"
   results:
     - name: TASK_MESSAGE
       description: Pass/fail summary for Konflux task Results panel
@@ -185,6 +189,8 @@ spec:
           value: $(params.PRODUCT)
         - name: RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS
           value: $(params.RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS)
+        - name: RHCL_OPERATOR_STARTING_CSV
+          value: $(params.RHCL_OPERATOR_STARTING_CSV)
         - name: TESTS_SHARED
           value: $(workspaces.tests-shared.path)
         - name: SCRIPTS_REPO_ROOT
