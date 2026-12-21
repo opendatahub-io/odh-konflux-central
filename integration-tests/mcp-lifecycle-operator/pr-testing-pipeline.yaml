@@ -1,0 +1,248 @@
+---
+apiVersion: tekton.dev/v1
+kind: PipelineRun
+metadata:
+  name: odh-pr-test-mcp-lifecycle-operator
+spec:
+  timeouts:
+    pipeline: 3h
+    tasks: 2h40m
+    finally: 20m
+  pipelineSpec:
+    description: |
+      An integration test which provisions an ephemeral HyperShift cluster and
+      validates the MCP Lifecycle Operator built from a Konflux snapshot.
+      Deploy and test logic lives in the operator repo
+      (test/e2e/scripts/konflux-its-deploy-and-test.sh).
+    params:
+      - description: Snapshot of the application
+        name: SNAPSHOT
+        type: string
+      - name: ocp-version
+        type: string
+        default: "4.22"
+        description: OpenShift minor version for the ephemeral HyperShift cluster.
+      - name: compute-node-type
+        type: string
+        default: m5.2xlarge
+        description: AWS instance type for ephemeral HyperShift worker nodes.
+      - name: hypershift-node-count
+        type: string
+        default: "3"
+        description: Number of worker nodes for the ephemeral HyperShift cluster.
+      - name: hosted-management-cluster
+        type: string
+        default: hosted-mgmt2
+        description: Hosted management cluster used to provision the ephemeral cluster.
+    tasks:
+      # ---------------------------------------------------------------
+      # 1. Parse the Konflux snapshot and extract PR metadata.
+      # ---------------------------------------------------------------
+      - name: audit-snapshot
+        params:
+          - name: SNAPSHOT
+            value: $(params.SNAPSHOT)
+        taskSpec:
+          params:
+            - name: SNAPSHOT
+              description: Snapshot of the application
+          results:
+          - name: git-revision
+          - name: event-type
+          - name: source-url
+          steps:
+            - name: audit-snapshot
+              image: quay.io/konflux-ci/konflux-test:stable
+              workingDir: /workspace
+              env:
+                - name: SNAPSHOT
+                  value: $(params.SNAPSHOT)
+                - name: GIT_REVISION
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.annotations['pac.test.appstudio.openshift.io/sha']
+                - name: EVENT_TYPE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['pac.test.appstudio.openshift.io/event-type']
+              script: |
+                #!/bin/bash
+                set -e
+                echo "SNAPSHOT=${SNAPSHOT}"
+
+                while IFS= read -r row; do
+                    COMPONENT_NAME=$(echo "$row" | base64 -d | jq -r '.name')
+                    IMAGE=$(echo "$row" | base64 -d | jq -r '.containerImage')
+                    echo "${COMPONENT_NAME} IMAGE: ${IMAGE}"
+                done < <(echo "$SNAPSHOT" | jq -r '.components[] | @base64')
+
+                echo -n "${GIT_REVISION}" > "$(results.git-revision.path)"
+                echo -n "${EVENT_TYPE}" > "$(results.event-type.path)"
+
+                SOURCE_URL=$(echo "$SNAPSHOT" | jq -r \
+                  --arg rev "${GIT_REVISION}" \
+                  'first(.components[] | select(.source.git.revision == $rev) | .source.git.url)')
+                if [[ -z "${SOURCE_URL}" ]]; then
+                  echo "No snapshot component is built from commit ${GIT_REVISION}; cannot determine the repository to clone." >&2
+                  exit 1
+                fi
+                echo "SOURCE_URL=${SOURCE_URL}"
+                echo -n "${SOURCE_URL}" > "$(results.source-url.path)"
+
+      # ---------------------------------------------------------------
+      # 2. Wait for all image builds (operator + e2e) to finish before
+      #    provisioning an expensive cluster.
+      # ---------------------------------------------------------------
+      - name: wait-for-builds
+        timeout: 45m
+        runAfter:
+          - audit-snapshot
+        when:
+          - input: $(tasks.audit-snapshot.results.event-type)
+            operator: notin
+            values: ["push"]
+        taskRef:
+          resolver: git
+          params:
+            - name: url
+              value: https://github.com/opendatahub-io/odh-konflux-central.git
+            - name: revision
+              value: main
+            - name: pathInRepo
+              value: integration-tests/mcp-lifecycle-operator/tasks/wait-for-builds.yaml
+        params:
+          - name: git-revision
+            value: $(tasks.audit-snapshot.results.git-revision)
+
+      # ---------------------------------------------------------------
+      # 3. Provision an ephemeral HyperShift cluster.
+      # ---------------------------------------------------------------
+      - name: provision-cluster
+        runAfter:
+          - wait-for-builds
+        when:
+          - input: $(tasks.audit-snapshot.results.event-type)
+            operator: notin
+            values: ["push"]
+          - input: $(tasks.wait-for-builds.results.should-run)
+            operator: in
+            values: ["true"]
+        taskRef:
+          resolver: git
+          params:
+            - name: url
+              value: https://github.com/openshift/konflux-tasks
+            - name: revision
+              value: main
+            - name: pathInRepo
+              value: tasks/provision-ephemeral-cluster/0.1/provision-ephemeral-cluster.yaml
+        params:
+          - name: ownerName
+            value: $(context.pipelineRun.name)
+          - name: ownerUid
+            value: $(context.pipelineRun.uid)
+          - name: workflow
+            value: hypershift-hostedcluster-workflow
+          - name: clusterProfile
+            value: aws-konflux-prod
+          - name: timeout
+            value: 1h
+          - name: releases
+            value: >-
+              {"latest":{"release":{"channel":"stable","version":"$(params.ocp-version)","architecture":"multi"}}}
+          - name: env
+            value: '{"COMPUTE_NODE_TYPE":"$(params.compute-node-type)","HYPERSHIFT_NODE_COUNT":"$(params.hypershift-node-count)","HOSTED_MANAGEMENT_CLUSTER":"$(params.hosted-management-cluster)"}'
+
+      # ---------------------------------------------------------------
+      # 4. Clone repo, extract image, run the deploy-and-test script.
+      # ---------------------------------------------------------------
+      - name: deploy-and-test
+        timeout: 2h30m
+        runAfter:
+          - provision-cluster
+        when:
+          - input: $(tasks.wait-for-builds.results.should-run)
+            operator: in
+            values: ["true"]
+        params:
+          - name: clusterCredentialsSecretRef
+            value: $(tasks.provision-cluster.results.secretRef)
+          - name: SNAPSHOT
+            value: $(params.SNAPSHOT)
+          - name: gitRevision
+            value: $(tasks.audit-snapshot.results.git-revision)
+          - name: repoUrl
+            value: $(tasks.audit-snapshot.results.source-url)
+        taskSpec:
+          params:
+            - name: clusterCredentialsSecretRef
+              type: string
+            - name: SNAPSHOT
+              type: string
+            - name: gitRevision
+              type: string
+            - name: repoUrl
+              type: string
+          volumes:
+            - name: credentials
+              secret:
+                secretName: $(params.clusterCredentialsSecretRef)
+          steps:
+            - name: clone-repo
+              image: alpine/git
+              script: |
+                echo "Cloning $(params.repoUrl) at $(params.gitRevision)"
+                git clone --depth 50 --no-single-branch "$(params.repoUrl)" /workspace/source
+                git config --global --add safe.directory /workspace/source
+                cd /workspace/source
+                git checkout "$(params.gitRevision)"
+                echo "Checked out:"
+                git log -1 --format="Commit: %H%nAuthor: %an%nDate:   %ci%nMessage: %s"
+
+            - name: deploy-and-e2e
+              image: quay.io/rhoai/rhoai-task-toolset:go-its
+              imagePullPolicy: Always
+              computeResources:
+                requests:
+                  memory: "4Gi"
+                  cpu: "2"
+                limits:
+                  memory: "8Gi"
+                  cpu: "4"
+              env:
+                - name: KUBECONFIG
+                  value: /credentials/kubeconfig
+                - name: SNAPSHOT
+                  value: $(params.SNAPSHOT)
+                - name: ARTIFACT_DIR
+                  value: /workspace/artifacts-dir
+                - name: HOME
+                  value: /tmp
+              workingDir: /workspace/source
+              volumeMounts:
+                - name: credentials
+                  mountPath: /credentials
+              script: |
+                #!/bin/bash
+                set -euxo pipefail
+
+                # Extract the operator image from the Konflux snapshot.
+                export MCPLO_IMAGE=$(jq -r '.components[] | select(.name == "odh-mcp-lifecycle-operator-ci") | .containerImage' <<< "${SNAPSHOT}")
+                if [ -z "${MCPLO_IMAGE}" ] || [ "${MCPLO_IMAGE}" = "null" ]; then
+                  echo "ERROR: could not extract odh-mcp-lifecycle-operator-ci image from SNAPSHOT" >&2
+                  exit 1
+                fi
+
+                echo ""
+                echo "=========================================="
+                echo "  Snapshot image resolved"
+                echo "=========================================="
+                echo "  Operator: ${MCPLO_IMAGE}"
+                echo "=========================================="
+                echo ""
+
+                mkdir -p "${ARTIFACT_DIR}"
+
+                # Delegate deploy + test logic to the script in the operator repo.
+                ./test/e2e/scripts/konflux-its-deploy-and-test.sh \
+                  2>&1 | tee "${ARTIFACT_DIR}/konflux-its.log"
