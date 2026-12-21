@@ -37,7 +37,7 @@ spec:
     optional: true
   steps:
   - name: use-trusted-artifact
-    image: quay.io/redhat-appstudio/build-trusted-artifacts:latest@sha256:81c4864dae6bb11595f657be887e205262e70086a05ed16ada827fd6391926ac
+    image: quay.io/konflux-ci/build-trusted-artifacts@sha256:c53034ed64b39282d5a3cdf4512cb65c0b094a6df928f33070ab816657aafcd3
     args:
     - use
     - $(params.SOURCE_ARTIFACT)=/var/workdir/source
