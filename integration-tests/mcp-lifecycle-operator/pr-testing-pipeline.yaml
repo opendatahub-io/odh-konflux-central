@@ -200,7 +200,7 @@ spec:
                 git log -1 --format="Commit: %H%nAuthor: %an%nDate:   %ci%nMessage: %s"
 
             - name: deploy-and-e2e
-              image: quay.io/rhoai/rhoai-task-toolset:go-its
+              image: quay.io/rhoai/rhoai-task-toolset:operator
               imagePullPolicy: Always
               computeResources:
                 requests:
