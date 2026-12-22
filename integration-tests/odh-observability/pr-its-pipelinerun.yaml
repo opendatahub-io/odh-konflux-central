@@ -314,6 +314,10 @@ spec:
                   exit 1
                 fi
 
+                # Helm creates only the release namespace. The chart also installs RBAC in the monitoring namespace.
+                monitoring_namespace=redhat-ods-monitoring
+                oc create namespace "${monitoring_namespace}" --dry-run=client -o yaml | oc apply -f -
+
                 # This also preserves digest references: repo@sha256:digest.
                 image_repository="${OBSERVABILITY_IMAGE%:*}"
                 image_tag="${OBSERVABILITY_IMAGE##*:}"
@@ -322,7 +326,7 @@ spec:
                   --namespace odh-observability-system \
                   --create-namespace \
                   --set-string operatorNamespace=odh-observability-system \
-                  --set-string monitoringNamespace=redhat-ods-monitoring \
+                  --set-string monitoringNamespace="${monitoring_namespace}" \
                   --set-string image.repository="${image_repository}" \
                   --set-string image.tag="${image_tag}"
                 oc wait --for=condition=Available deployment/odh-observability \
