@@ -188,6 +188,10 @@ def resolve_operator_version(
         if ver and ver not in _UNKNOWN_VERSIONS:
             return ver.strip()
 
+    gate = (os.environ.get("CONFORMA_GATE") or "").strip().lower()
+    if gate == "skip":
+        poll_collect_diagnostics = False
+
     if poll_collect_diagnostics and pipeline_run and namespace:
         ver = _poll_collect_diagnostics_version(pipeline_run, namespace)
         if ver:

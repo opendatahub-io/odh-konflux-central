@@ -13,6 +13,7 @@ from suite.pipeline_run_context import (
     context_from_pipelinerun_json,
     fbc_image_from_snapshot,
     short_digest,
+    snapshot_name_from_json,
 )
 
 _FBC = (
@@ -151,6 +152,61 @@ class PipelineRunContextTest(unittest.TestCase):
         )
         msg = build_pipeline_run_context_message(**ctx)
         self.assertIn("CLI direct", msg)
+
+
+class SnapshotUrlTest(unittest.TestCase):
+    def test_snapshot_url_in_context_lines(self) -> None:
+        lines = build_pipeline_run_context_lines(
+            pipelinerun_name="e2e-its-x",
+            snapshot_name="snap-1",
+            snapshot_url="https://konflux-ui.apps.example.com/ns/rhoai-tenant/applications/app/snapshots/snap-1",
+        )
+        text = "\n".join(lines)
+        self.assertIn("Snapshot: snap-1", text)
+        self.assertIn("Snapshot URL: https://konflux-ui.apps.example.com/ns/rhoai-tenant/applications/app/snapshots/snap-1", text)
+
+    def test_context_from_pipelinerun_json_with_ui_base_url(self) -> None:
+        prj = {
+            "metadata": {
+                "name": "e2e-its-x",
+                "namespace": "rhoai-tenant",
+                "annotations": {},
+                "labels": {
+                    "appstudio.openshift.io/snapshot": "snap-1",
+                    "appstudio.openshift.io/application": "rhoai-fbc-fragment-ocp-50",
+                },
+            }
+        }
+        ctx = context_from_pipelinerun_json(prj, ui_base_url="https://konflux-ui.apps.example.com/")
+        self.assertEqual(
+            ctx["snapshot_url"],
+            "https://konflux-ui.apps.example.com/ns/rhoai-tenant/applications/rhoai-fbc-fragment-ocp-50/snapshots/snap-1",
+        )
+
+    def test_context_snapshot_url_empty_without_ui_base(self) -> None:
+        prj = {
+            "metadata": {
+                "name": "e2e-its-x",
+                "namespace": "rhoai-tenant",
+                "annotations": {},
+                "labels": {"appstudio.openshift.io/snapshot": "snap-1"},
+            }
+        }
+        ctx = context_from_pipelinerun_json(prj)
+        self.assertEqual(ctx["snapshot_url"], "")
+
+    def test_context_lines_without_snapshot_url_omit_line(self) -> None:
+        lines = build_pipeline_run_context_lines(pipelinerun_name="e2e-its-x", snapshot_name="snap-1")
+        self.assertNotIn("Snapshot URL:", "\n".join(lines))
+
+
+
+class SnapshotNameFromJsonTest(unittest.TestCase):
+    def test_recursion_guard_returns_empty(self) -> None:
+        self.assertEqual(snapshot_name_from_json("[" * 2000), "")
+
+    def test_invalid_json_returns_empty(self) -> None:
+        self.assertEqual(snapshot_name_from_json("not-json{"), "")
 
 
 if __name__ == "__main__":

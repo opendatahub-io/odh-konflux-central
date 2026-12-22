@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import ssl
 import sys
@@ -20,6 +21,8 @@ from suite.constants import (
     ANNOTATION_FBCF_IMAGE,
     ANNOTATION_OPERATOR_VERSION,
     ANNOTATION_PRODUCT,
+    ANNOTATION_SNAPSHOT,
+    ANNOTATION_SNAPSHOT_URL,
     ANNOTATION_REFERENCE,
     ANNOTATION_RUN_OWNER,
     ANNOTATION_SHA_URL,
@@ -54,6 +57,7 @@ from runners.report.konflux_pac_metadata import (
     snapshot_has_pull_request_pac,
 )
 from k8s.probe_operator_version import resolve_operator_version
+from suite.pipeline_run_context import snapshot_name_from_json
 from runners.report.pipelinerun_summary import (
     get_pipelinerun_json,
     pipelinerun_param_value,
@@ -647,6 +651,20 @@ def build_runtime_metadata(
     )
     if tests:
         annotations[ANNOTATION_TESTS] = tests
+
+    snap_name = _read_label(doc, "appstudio.openshift.io/snapshot")
+    if not snap_name:
+        snap_name = snapshot_name_from_json(pipelinerun_param_value(doc, "SNAPSHOT", ""))
+    if snap_name:
+        annotations[ANNOTATION_SNAPSHOT] = snap_name
+        app_name = _read_label(doc, LABEL_KONFLUX_APPLICATION)
+        ui_base = os.environ.get("KONFLUX_UI_BASE_URL", "").strip().rstrip("/")
+        if ui_base and app_name:
+            annotations[ANNOTATION_SNAPSHOT_URL] = (
+                f"{ui_base}/ns/{urllib.parse.quote(namespace)}"
+                f"/applications/{urllib.parse.quote(app_name)}"
+                f"/snapshots/{urllib.parse.quote(snap_name)}"
+            )
 
     owner = _read_annotation(doc, ANNOTATION_RUN_OWNER) or _read_label(doc, LABEL_RUN_OWNER)
     if owner:

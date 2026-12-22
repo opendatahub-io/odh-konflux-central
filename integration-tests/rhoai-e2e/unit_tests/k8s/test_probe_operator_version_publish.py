@@ -77,3 +77,35 @@ class ResolveOperatorVersionTaskOrderTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ResolveOperatorVersionConformaSkipTest(unittest.TestCase):
+    @mock.patch("k8s.probe_operator_version._poll_collect_diagnostics_version")
+    def test_skips_collect_diagnostics_poll_when_gate_skip(
+        self, poll_mock: mock.MagicMock
+    ) -> None:
+        with mock.patch.dict("os.environ", {"CONFORMA_GATE": "skip"}, clear=False):
+            ver = resolve_operator_version(
+                [],
+                pipeline_run="e2e-its-x",
+                namespace="rhoai-tenant",
+                poll_collect_diagnostics=True,
+            )
+        poll_mock.assert_not_called()
+        self.assertEqual(ver, "")
+
+    @mock.patch(
+        "k8s.probe_operator_version._poll_collect_diagnostics_version",
+        return_value="3.5.1",
+    )
+    def test_polls_collect_diagnostics_when_gate_pass(
+        self, poll_mock: mock.MagicMock
+    ) -> None:
+        with mock.patch.dict("os.environ", {"CONFORMA_GATE": "pass"}, clear=False):
+            ver = resolve_operator_version(
+                [],
+                pipeline_run="e2e-its-x",
+                namespace="rhoai-tenant",
+                poll_collect_diagnostics=True,
+            )
+        poll_mock.assert_called_once()
+        self.assertEqual(ver, "3.5.1")

@@ -181,6 +181,7 @@ The [Pipeline flow](#pipeline-flow) diagram is the expected DAG. In the UI:
 
 - **Task runs** — each **`test-<component>`** is its own node; unselected catalog tasks stay grey/skipped when **`COMPONENTS`** is a subset. Inside a TaskRun, **`smoke`** and **`tier1`** (when both in `TEST_GATES`) share **one** pytest session (`-m 'smoke or tier1'`). **`bvt-health-checks`** has no `onError: continue` (failure blocks smoke). Each **`test-*`** uses **`onError: continue`**. **`test-finalize`** aggregates **`TEST_OUTPUT`**; **`publish-results`** uploads **`tests-payload/`**.
 - **publish-results → Results** — `TEST_OUTPUT` / `ARTIFACTS_URL` / `RUN_SUMMARY` / `CLUSTER`. Step **`patch-summary-annotations`** prints the human-readable summary in the task log.
+- **Triggering Snapshot** — the **`parse-pipeline-tests`** task prints **`Snapshot:`** (and **`Snapshot URL:`** when the pipeline param **`KONFLUX_UI_BASE_URL`** is set) in its log and writes the **`TRIGGER_SNAPSHOT`** / **`TRIGGER`** pipeline-level Results rows (top of the Results panel). The publish-results summary block and the **`rhoai-e2e.snapshot`** / **`rhoai-e2e.snapshot-url`** PipelineRun annotations carry the same link. On the skip path (below `MIN_RHOAI_VERSION` or conforma failure), the run ends with a yellow `TEST_OUTPUT: WARNING` (or fails at `check-requested-gates-ran`); no cluster is installed and no tests run.
 
 ## Tenant and application
 
