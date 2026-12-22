@@ -57,6 +57,7 @@
     "eval-hub": "opendatahub/odh-eval-hub"
   },
   "eval-hub-contrib": {
+    "odh-eval-hub-clear-ci": "opendatahub/odh-eval-hub-clear",
     "odh-eval-hub-inspectai-ci": "opendatahub/odh-eval-hub-inspectai",
     "odh-eval-hub-lighteval-ci": "opendatahub/odh-eval-hub-lighteval",
     "odh-eval-hub-lm-eval-ci": "opendatahub/odh-eval-hub-lm-eval",
