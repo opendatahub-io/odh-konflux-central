@@ -1,0 +1,64 @@
+---
+apiVersion: appstudio.redhat.com/v1alpha1
+kind: Component
+metadata:
+  annotations:
+    build.appstudio.openshift.io/request: configure-pac-no-mr
+    mintmaker.appstudio.redhat.com/disabled: "true"
+    build.appstudio.openshift.io/pipeline: '{"name":"docker-build-multi-platform-oci-ta","bundle":"latest"}'
+    build.appstudio.openshift.io/nudge_renovate_config_map: odh-model-registry-operator-l3-nudging
+  name: odh-model-registry-operator-main-ci
+  namespace: open-data-hub-tenant
+spec:
+  application: opendatahub-builds
+  componentName: odh-model-registry-operator-main-ci
+  containerImage: quay.io/opendatahub/model-registry-operator
+  source:
+    git:
+      context: ./
+      dockerfileUrl: Dockerfile
+      revision: "main"
+      url: https://github.com/opendatahub-io/model-registry-operator
+---
+apiVersion: appstudio.redhat.com/v1beta2
+kind: IntegrationTestScenario
+metadata:
+  name: odh-model-registry-operator-main-l3-its
+  namespace: open-data-hub-tenant
+  labels:
+    test.appstudio.openshift.io/optional: "true"
+spec:
+  application: opendatahub-builds
+  contexts:
+    - name: component_odh-model-registry-operator-main-ci
+  resolverRef:
+    resolver: git
+    resourceKind: pipelinerun
+    params:
+      - name: url
+        value: https://github.com/opendatahub-io/odh-konflux-central.git
+      - name: revision
+        value: main
+      - name: pathInRepo
+        value: integration-tests/model-registry/l3-fresh-install-pipelinerun.yaml
+  params:
+    - name: module-component
+      value: "odh-model-registry-operator-main-ci"
+    - name: module-config-dir
+      value: "config/module"
+    - name: target-branch
+      value: "main"
+    - name: module-definition-path
+      value: "config/module/module.yaml"
+    - name: module-fixture-path
+      value: "config/module/instance.yaml"
+    - name: related-images-template-path
+      value: "config/module/related-images.yaml"
+    - name: nudge-file
+      value: "release-nudge.yaml"
+    - name: module-namespace
+      value: "l3-aihub"
+    - name: platform-tools-image
+      value: "quay.io/stobin/odh-platform-tools:0.3.0"
+    - name: platform-version
+      value: "3.6.0"

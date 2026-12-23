@@ -378,6 +378,8 @@ metadata:
   name: odh-model-registry-ci
 spec:
   application: opendatahub-builds
+  build-nudges-ref:
+    - odh-model-registry-operator-main-ci
   componentName: odh-model-registry-ci
   containerImage: quay.io/opendatahub/model-registry
   source:
@@ -397,6 +399,8 @@ metadata:
   name: odh-model-registry-job-async-upload-ci
 spec:
   application: opendatahub-builds
+  build-nudges-ref:
+    - odh-model-registry-operator-main-ci
   componentName: odh-model-registry-job-async-upload-ci
   containerImage: quay.io/opendatahub/model-registry-job-async-upload
   source:
@@ -1249,6 +1253,8 @@ metadata:
   name: odh-model-metadata-collection-ci
 spec:
   application: opendatahub-builds
+  build-nudges-ref:
+    - odh-model-registry-operator-main-ci
   componentName: odh-model-metadata-collection-ci
   containerImage: quay.io/opendatahub/odh-model-metadata-collection
   source:
@@ -1678,6 +1684,8 @@ metadata:
   name: odh-kube-rbac-proxy-ci
 spec:
   application: opendatahub-builds
+  build-nudges-ref:
+    - odh-model-registry-operator-main-ci
   componentName: odh-kube-rbac-proxy-ci
   containerImage: quay.io/opendatahub/odh-kube-rbac-proxy
   source:
