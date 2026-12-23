@@ -21,6 +21,13 @@ fi
 
 mkdir -p "${TESTS_PAYLOAD_DIR}/results"
 
+CONFORMA_SKIP_SIDECAR="${TESTS_PAYLOAD_DIR}/.rhoai-e2e-conforma-skip-test-output.json"
+
+if [[ -f "$CONFORMA_SKIP_SIDECAR" ]]; then
+  echo "[INFO] conforma gate skipped e2e (sidecar ${CONFORMA_SKIP_SIDECAR}); nothing to upload"
+  exit 0
+fi
+
 if [[ -f "$TESTS_PAYLOAD_DIR/.oci-upload-ok" ]]; then
   echo "[INFO] tests-payload already uploaded; skipping"
   exit 0

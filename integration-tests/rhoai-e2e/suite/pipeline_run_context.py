@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.parse
 from typing import Any
 
 from suite.constants import (
@@ -16,6 +17,7 @@ from suite.constants import (
     ANNOTATION_TRIGGER_TYPE,
     EVENT_TYPE_INCOMING,
     EVENT_TYPE_PUSH,
+    LABEL_KONFLUX_APPLICATION,
     LABEL_TRIGGER_EVENT_TYPE,
     TRIGGER_TYPE_MANUAL,
     TRIGGER_TYPE_RH_NIGHTLY_AUTO,
@@ -32,6 +34,21 @@ _TRIGGER_TYPE_LABELS: dict[str, str] = {
     TRIGGER_TYPE_MANUAL: "CLI direct (manual trigger)",
     TRIGGER_TYPE_RH_NIGHTLY_AUTO: "rh-nightly catalog sync (ITS Snapshot)",
 }
+
+def snapshot_url(*, ui_base_url: str, namespace: str, application: str, snapshot_name: str) -> str:
+    """Konflux UI URL for the triggering Snapshot, or "" when not derivable."""
+    base = (ui_base_url or "").strip().rstrip("/")
+    ns = (namespace or "").strip()
+    app = (application or "").strip()
+    snap = (snapshot_name or "").strip()
+    if not base or not ns or not app or not snap:
+        return ""
+    return (
+        f"{base}/ns/{urllib.parse.quote(ns)}"
+        f"/applications/{urllib.parse.quote(app)}"
+        f"/snapshots/{urllib.parse.quote(snap)}"
+    )
+
 
 _EVENT_TYPE_LABELS: dict[str, str] = {
     EVENT_TYPE_PUSH: "Push — Integration Service (Snapshot / ITS)",
@@ -91,7 +108,7 @@ def snapshot_name_from_json(snapshot_raw: str) -> str:
         return ""
     try:
         snap = json.loads(raw)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError, ValueError):
         return ""
     if not isinstance(snap, dict):
         return ""
@@ -155,6 +172,7 @@ def build_pipeline_run_context_lines(
     cluster_annotation: str = "",
     product: str = "",
     test_gates: str = "",
+    snapshot_url: str = "",
 ) -> list[str]:
     """Multiline log block (full detail)."""
     img = (fbc_image or "").strip()
@@ -167,6 +185,8 @@ def build_pipeline_run_context_lines(
         lines.append(f"Konflux event: {describe_konflux_event(konflux_event)}")
     if (snapshot_name or "").strip():
         lines.append(f"Snapshot: {snapshot_name.strip()}")
+    if (snapshot_url or "").strip():
+        lines.append(f"Snapshot URL: {snapshot_url.strip()}")
     if (fbc_component or "").strip():
         comp_line = f"FBC component: {fbc_component.strip()}"
         if digest:
@@ -249,9 +269,11 @@ def build_pipeline_run_context_results(
     cluster_annotation: str = "",
     product: str = "",
     test_gates: str = "",
+    snapshot_url: str = "",
 ) -> dict[str, str]:
     """One Tekton result per trigger-context field (Konflux Results table rows)."""
     _ = pipelinerun_name
+    _ = snapshot_url
     event = (konflux_event or "").strip()
     cluster = _cluster_display(cluster_source, cluster_annotation)
     prod = (product or "").strip()
@@ -285,8 +307,10 @@ def build_pipeline_run_context_message(
     product: str = "",
     test_gates: str = "",
     max_bytes: int = 720,
+    snapshot_url: str = "",
 ) -> str:
     """Legacy single-string summary (logs / CLI); prefer ``build_pipeline_run_context_results``."""
+    _ = snapshot_url
     results = build_pipeline_run_context_results(
         pipelinerun_name=pipelinerun_name,
         trigger_type=trigger_type,
@@ -329,6 +353,7 @@ def context_from_pipelinerun_json(
     cluster_source: str = "",
     product: str = "",
     test_gates: str = "",
+    ui_base_url: str = "",
 ) -> dict[str, str]:
     """Build context fields from a PipelineRun object + pipeline params."""
     meta = prj.get("metadata") if isinstance(prj.get("metadata"), dict) else {}
@@ -351,6 +376,12 @@ def context_from_pipelinerun_json(
         "trigger_command": str(ann.get(ANNOTATION_TRIGGER_COMMAND) or "").strip(),
         "konflux_event": str(labels.get(LABEL_TRIGGER_EVENT_TYPE) or "").strip(),
         "snapshot_name": snap,
+        "snapshot_url": snapshot_url(
+            ui_base_url=ui_base_url,
+            namespace=str(meta.get("namespace") or "").strip(),
+            application=str(labels.get(LABEL_KONFLUX_APPLICATION) or "").strip(),
+            snapshot_name=snap,
+        ),
         "fbc_component": (fbc_component or "").strip(),
         "fbc_image": fbc_image,
         "cluster_source": (cluster_source or "").strip(),

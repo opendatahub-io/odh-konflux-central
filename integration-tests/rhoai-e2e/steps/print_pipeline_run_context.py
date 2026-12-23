@@ -62,6 +62,7 @@ def main() -> int:
         cluster_source=cluster_source,
         product=product,
         test_gates=test_gates,
+        ui_base_url=os.environ.get("KONFLUX_UI_BASE_URL", "").strip(),
     )
 
     for line in build_pipeline_run_context_lines(**ctx):

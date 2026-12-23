@@ -85,3 +85,41 @@ class BuildRuntimeMetadataClusterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     raise SystemExit(unittest.main())
+
+class BuildRuntimeMetadataSnapshotTest(unittest.TestCase):
+    @patch("runners.report.pipelinerun_metadata.resolve_artifacts_url_for_ui", return_value="")
+    @patch("runners.report.pipelinerun_metadata.resolve_operator_version", return_value="")
+    def test_snapshot_name_falls_back_to_snapshot_param(self, _op, _art) -> None:
+        snap = '{"metadata":{"name":"cli-snap-1"},"components":[]}'
+        prj = {
+            "metadata": {"annotations": {}, "labels": {}},
+            "spec": {"params": [{"name": "SNAPSHOT", "value": snap}]},
+        }
+        ann, _labels = build_runtime_metadata(
+            pipeline_run="pr-1",
+            namespace=DEFAULT_NAMESPACE,
+            tests_csv="bvt",
+            prj=prj,
+            taskruns=[],
+        )
+        self.assertEqual(ann.get("rhoai-e2e.snapshot"), "cli-snap-1")
+
+    @patch("runners.report.pipelinerun_metadata.resolve_artifacts_url_for_ui", return_value="")
+    @patch("runners.report.pipelinerun_metadata.resolve_operator_version", return_value="")
+    def test_snapshot_label_wins_over_param(self, _op, _art) -> None:
+        snap = '{"metadata":{"name":"cli-snap-1"}}'
+        prj = {
+            "metadata": {
+                "annotations": {},
+                "labels": {"appstudio.openshift.io/snapshot": "label-snap-2"},
+            },
+            "spec": {"params": [{"name": "SNAPSHOT", "value": snap}]},
+        }
+        ann, _labels = build_runtime_metadata(
+            pipeline_run="pr-1",
+            namespace=DEFAULT_NAMESPACE,
+            tests_csv="bvt",
+            prj=prj,
+            taskruns=[],
+        )
+        self.assertEqual(ann.get("rhoai-e2e.snapshot"), "label-snap-2")

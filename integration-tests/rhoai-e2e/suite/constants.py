@@ -174,6 +174,7 @@ ANNOTATION_REFERENCE = "rhoai-e2e.reference"
 # Cross-link direct PipelineRun triggers with Konflux Snapshot records (legacy runs only).
 ANNOTATION_PIPELINERUN = "rhoai-e2e.pipelinerun"
 ANNOTATION_SNAPSHOT = "rhoai-e2e.snapshot"
+ANNOTATION_SNAPSHOT_URL = "rhoai-e2e.snapshot-url"
 
 # Konflux UI parses ``build.appstudio.openshift.io/repo`` with ``new URL()`` — must be http(s).
 ANNOTATION_BUILD_REPO = "build.appstudio.openshift.io/repo"
@@ -269,6 +270,8 @@ RHOAI_E2E_CTX_PRINT_KEYS = (
     ANNOTATION_TESTS,
     ANNOTATION_OPERATOR_VERSION,
     ANNOTATION_TEST_RESULTS_URL,
+    ANNOTATION_SNAPSHOT,
+    ANNOTATION_SNAPSHOT_URL,
 )
 
 # Human-readable labels for rhoai-e2e.* annotation keys (CLI summary + publish-results).
@@ -284,4 +287,6 @@ RHOAI_E2E_ANNOTATION_LABELS: dict[str, str] = {
     ANNOTATION_TESTS: "Test gates",
     ANNOTATION_OPERATOR_VERSION: "Operator version",
     ANNOTATION_TEST_RESULTS_URL: "Test Results",
+    ANNOTATION_SNAPSHOT: "Triggering Snapshot",
+    ANNOTATION_SNAPSHOT_URL: "Snapshot URL",
 }
