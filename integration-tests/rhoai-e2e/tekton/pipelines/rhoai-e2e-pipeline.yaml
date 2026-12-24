@@ -361,14 +361,6 @@ spec:
       type: string
       default: "odh-ci-artifacts"
 
-    - name: KONFLUX_UI_BASE_URL
-      description: |
-        Base URL of the Konflux UI (e.g. https://konflux-ui.apps.<cluster-domain>).
-        Used only to print a clickable Snapshot link in the parse-pipeline-tests log.
-        Leave empty to print the snapshot name without a URL.
-      type: string
-      default: ""
-
     - name: SLACK_CHANNEL_ID
       description: |
         Optional Slack channel ID (e.g. C01234ABCDE) to receive a run notification.
@@ -456,8 +448,6 @@ spec:
           value: $(params.SNAPSHOT)
         - name: RHOAI_FBC_NAME
           value: $(params.RHOAI_FBC_NAME)
-        - name: KONFLUX_UI_BASE_URL
-          value: $(params.KONFLUX_UI_BASE_URL)
       taskSpec:
         displayName: "Setup — parse test gates"
         description: >-
@@ -486,9 +476,6 @@ spec:
             type: string
             default: ""
           - name: RHOAI_FBC_NAME
-            type: string
-            default: ""
-          - name: KONFLUX_UI_BASE_URL
             type: string
             default: ""
         workspaces:
@@ -590,8 +577,6 @@ spec:
                 value: $(context.pipelineRun.namespace)
               - name: SNAPSHOT
                 value: $(params.SNAPSHOT)
-              - name: KONFLUX_UI_BASE_URL
-                value: $(params.KONFLUX_UI_BASE_URL)
               - name: RHOAI_FBC_NAME
                 value: $(params.RHOAI_FBC_NAME)
               - name: CLUSTER_SOURCE
@@ -4759,8 +4744,6 @@ spec:
                 value: $(results.OPERATOR_VERSION.path)
               - name: CONFORMA_GATE
                 value: $(params.CONFORMA_GATE)
-              - name: KONFLUX_UI_BASE_URL
-                value: $(params.KONFLUX_UI_BASE_URL)
               - name: ARTIFACTS_URL_PATH
                 value: $(results.ARTIFACTS_URL.path)
               - name: TESTS_SUMMARY_PATH
@@ -4889,8 +4872,6 @@ spec:
                 value: $(results.OPERATOR_VERSION.path)
               - name: CONFORMA_GATE
                 value: $(params.CONFORMA_GATE)
-              - name: KONFLUX_UI_BASE_URL
-                value: $(params.KONFLUX_UI_BASE_URL)
               - name: FBCF_IMAGE_PATH
                 value: $(workspaces.tests-shared.path)/tests-payload/.rhoai-e2e-fbcf-image.txt
               - name: SCRIPTS_REPO_ROOT

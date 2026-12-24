@@ -10,14 +10,14 @@ from suite.constants import (
     E2E_EPHC_OCP421,
     E2E_EPHC_OCP422_MLOPS_TAIL,
     E2E_EPHC_OCP50,
-    E2E_KONFLUX_RHOAI1_OCP422,
+    E2E_KONFLUX_RHOAI1_OCP50,
 )
 from suite.errors import AppError
 
 _K8S_NAME_RE = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 
 _ITS_RUN_ITS_SNAPSHOT_BY_NAME: dict[str, str] = {
-    E2E_KONFLUX_RHOAI1_OCP422: "config/test-snapshot-rh-nightly.yaml",
+    E2E_KONFLUX_RHOAI1_OCP50: "config/test-snapshot-rh-nightly.yaml",
 }
 
 # metadata.name -> Konflux Application when ``--konflux-app`` differs from DEFAULT_APP
@@ -26,7 +26,7 @@ _ITS_DEFAULT_KONFLUX_APP_BY_NAME: dict[str, str] = {
     E2E_EPHC_OCP421: "rhoai-fbc-fragment-ocp-421",
     E2E_EPHC_OCP422_MLOPS_TAIL: "rhoai-fbc-fragment-ocp-422",
     E2E_EPHC_OCP50: "rhoai-fbc-fragment-ocp-50",
-    E2E_KONFLUX_RHOAI1_OCP422: "rhoai-fbc-fragment-ocp-422",
+    E2E_KONFLUX_RHOAI1_OCP50: "rhoai-fbc-fragment-ocp-50",
 }
 
 

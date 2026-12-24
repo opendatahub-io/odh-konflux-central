@@ -182,8 +182,10 @@ class MaasOperatorPostgresDeferTest(unittest.TestCase):
     @patch("components.maas_billing.database._secret_exists", return_value=False)
     @patch("components.maas_billing.database._apps_namespace_ready_for_secrets", return_value=True)
     @patch("components.maas_billing.database._clone_models_as_a_service")
+    @patch("components.maas_billing.database._postgres_deploy_ready", return_value=True)
     def test_skips_setup_database_when_operator_postgres_active(
         self,
+        _pg_ready,
         clone_repo,
         _apps_ready,
         _secret_exists,
@@ -204,8 +206,10 @@ class MaasOperatorPostgresDeferTest(unittest.TestCase):
     @patch("components.maas_billing.database._secret_exists", return_value=False)
     @patch("components.maas_billing.database._apps_namespace_ready_for_secrets", return_value=True)
     @patch("components.maas_billing.database._clone_models_as_a_service")
+    @patch("components.maas_billing.database._postgres_deploy_ready", return_value=True)
     def test_creates_operator_db_config_when_promote_unavailable(
         self,
+        _pg_ready,
         clone_repo,
         _apps_ready,
         _secret_exists,

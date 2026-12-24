@@ -13,7 +13,7 @@ E2E_EPHC_OCP421 = "e2e-ephc-ocp421-dcy-plat"
 E2E_EPHC_OCP422_MLOPS_TAIL = (
     "e2e-ephc-ocp422-aip-ray-mlf-ogx-ais-tr-sprk-cf-llam-dsw-wbi"
 )
-E2E_KONFLUX_RHOAI1_OCP422 = "e2e-konflux-rhoai1-ocp422"
+E2E_KONFLUX_RHOAI1_OCP50 = "e2e-konflux-rhoai1-ocp50"
 E2E_EPHC_OCP50 = "e2e-ephc-ocp50-msrv-mrt-aip-ais"
 E2E_EPHC_PLAYPEN_ITS_NAMES: tuple[str, ...] = (
     E2E_EPHC_OCP420_CORE,
@@ -24,42 +24,6 @@ E2E_EPHC_PLAYPEN_ITS_NAMES: tuple[str, ...] = (
 
 RHOAI_E2E_EPHC_ITS_NAME = E2E_EPHC_OCP420_CORE
 RHOAI_E2E_EPHC_PLAYPEN_ITS_NAMES = E2E_EPHC_PLAYPEN_ITS_NAMES
-RHOAI_E2E_KONFLUX_RHOAI1_ITS_NAME = E2E_KONFLUX_RHOAI1_OCP422
-# Obsolete IntegrationTestScenario names on testops-playpen; Konflux starts one PipelineRun per ITS
-# when a Snapshot is created for the same application. Used by ``runners/report/prune_stale_testops_its.py``
-# — not by default ``rhoai_e2e.py`` direct trigger.
-# Canonical list: config/rhoai-e2e-stale-its.yaml
-_STALE_TESTOPS_PLAYPEN_ITS_FALLBACK = frozenset(
-    (
-        "odh-olminstall-testops",
-        "odh-olminstall-testops-rh-nightly",
-        "odh-olminstall-smoke-testops",
-        "rhoai-test",
-        "testops-playpen-enterprise-contract",
-    )
-)
-
-
-def _load_stale_testops_playpen_its_names() -> frozenset[str]:
-    try:
-        path = Path(__file__).resolve().parent.parent / "config" / "rhoai-e2e-stale-its.yaml"
-        if not path.is_file():
-            return _STALE_TESTOPS_PLAYPEN_ITS_FALLBACK
-        import yaml
-
-        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except Exception:
-        return _STALE_TESTOPS_PLAYPEN_ITS_FALLBACK
-    if not isinstance(doc, dict):
-        return _STALE_TESTOPS_PLAYPEN_ITS_FALLBACK
-    names = doc.get("names")
-    if not isinstance(names, list):
-        return _STALE_TESTOPS_PLAYPEN_ITS_FALLBACK
-    cleaned = frozenset(str(name).strip() for name in names if str(name).strip())
-    return cleaned or _STALE_TESTOPS_PLAYPEN_ITS_FALLBACK
-
-
-STALE_TESTOPS_PLAYPEN_ITS_NAMES: frozenset[str] = _load_stale_testops_playpen_its_names()
 # Empty ``PRODUCT``: test-only on external cluster (skip EPHC/install/FBC extract).
 # ``rhoai``: full install path (EPHC or external + operator install).
 DEFAULT_PRODUCT = ""

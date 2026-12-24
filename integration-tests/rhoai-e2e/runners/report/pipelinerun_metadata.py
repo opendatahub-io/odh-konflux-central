@@ -22,7 +22,6 @@ from suite.constants import (
     ANNOTATION_OPERATOR_VERSION,
     ANNOTATION_PRODUCT,
     ANNOTATION_SNAPSHOT,
-    ANNOTATION_SNAPSHOT_URL,
     ANNOTATION_REFERENCE,
     ANNOTATION_RUN_OWNER,
     ANNOTATION_SHA_URL,
@@ -657,14 +656,6 @@ def build_runtime_metadata(
         snap_name = snapshot_name_from_json(pipelinerun_param_value(doc, "SNAPSHOT", ""))
     if snap_name:
         annotations[ANNOTATION_SNAPSHOT] = snap_name
-        app_name = _read_label(doc, LABEL_KONFLUX_APPLICATION)
-        ui_base = os.environ.get("KONFLUX_UI_BASE_URL", "").strip().rstrip("/")
-        if ui_base and app_name:
-            annotations[ANNOTATION_SNAPSHOT_URL] = (
-                f"{ui_base}/ns/{urllib.parse.quote(namespace)}"
-                f"/applications/{urllib.parse.quote(app_name)}"
-                f"/snapshots/{urllib.parse.quote(snap_name)}"
-            )
 
     owner = _read_annotation(doc, ANNOTATION_RUN_OWNER) or _read_label(doc, LABEL_RUN_OWNER)
     if owner:

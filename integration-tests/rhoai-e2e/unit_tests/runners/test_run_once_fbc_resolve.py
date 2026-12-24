@@ -600,17 +600,17 @@ class ClusterSourceForRunItsTest(unittest.TestCase):
     def test_konflux_rhoai1_run_its_resolves_s3_cluster_source(self) -> None:
         from pathlib import Path
 
-        from suite.constants import E2E_KONFLUX_RHOAI1_OCP422
+        from suite.constants import E2E_KONFLUX_RHOAI1_OCP50
         from suite.its_registry import resolve_integration_test_scenario_manifest_path
 
         parser = make_parser()
         args = parse_cli_args(
             parser,
-            ["--run-its", E2E_KONFLUX_RHOAI1_OCP422, "--product", "rhoai"],
+            ["--run-its", E2E_KONFLUX_RHOAI1_OCP50, "--product", "rhoai"],
         )
         runner = RhoaiE2ERunner(args)
         manifest = resolve_integration_test_scenario_manifest_path(
-            Path(__file__).resolve().parents[2], E2E_KONFLUX_RHOAI1_OCP422
+            Path(__file__).resolve().parents[2], E2E_KONFLUX_RHOAI1_OCP50
         )
         runner.its_file = manifest
         runner._stage_its_manifest_tmp(manifest, push_context=False)

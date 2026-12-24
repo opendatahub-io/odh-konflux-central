@@ -90,6 +90,8 @@ FBC_E2E_SYNC_SLICES: dict[str, tuple[str, str]] = {
 }
 
 DEFAULT_FBC_SYNC_SLICES = ("420", "421", "422")
+# Override-context default: only the konflux-rhoai1 override ITS lives on ocp-50.
+DEFAULT_FBC_OVERRIDE_SYNC_SLICES = ("50",)
 
 
 class FbcImageResolver(Protocol):
@@ -106,9 +108,13 @@ class FbcImageResolver(Protocol):
     ) -> tuple[str, str, dict[str, Any] | None]: ...
 
 
-def parse_fbc_sync_slices(raw: str) -> list[str]:
+def parse_fbc_sync_slices(
+    raw: str, *, snapshot_context: str = FBC_SNAPSHOT_CONTEXT_OVERRIDE
+) -> list[str]:
     text = (raw or "").strip()
     if not text:
+        if parse_fbc_snapshot_context(snapshot_context) == FBC_SNAPSHOT_CONTEXT_OVERRIDE:
+            return list(DEFAULT_FBC_OVERRIDE_SYNC_SLICES)
         return list(DEFAULT_FBC_SYNC_SLICES)
     out: list[str] = []
     for part in text.split(","):

@@ -72,8 +72,6 @@ spec:
       value: "rhoai-fbc-fragment-ocp-50"
     - name: RHOAI_FBC_IMAGE
       value: "unspecified (default)"
-    - name: KONFLUX_UI_BASE_URL
-      value: "https://konflux-ui.apps.stone-prod-p02.hjvn.p1.openshiftapps.com"
     - name: MIN_RHOAI_VERSION
       value: "3.5"
     - name: TEST_GATES

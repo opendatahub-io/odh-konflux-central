@@ -445,7 +445,10 @@ def parse_cli_args(parser: CliArgumentParser, argv: list[str]) -> argparse.Names
         from suite.fbc_e2e_snapshot_sync import parse_fbc_snapshot_context, parse_fbc_sync_slices
 
         try:
-            parse_fbc_sync_slices(getattr(args, "sync_fbc_slices", "") or "")
+            parse_fbc_sync_slices(
+                getattr(args, "sync_fbc_slices", "") or "",
+                snapshot_context=sync_context,
+            )
             parse_fbc_snapshot_context(sync_context)
         except ValueError as exc:
             raise AppError(str(exc), 2) from exc

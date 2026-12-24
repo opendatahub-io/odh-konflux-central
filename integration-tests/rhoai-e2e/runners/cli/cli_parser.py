@@ -437,7 +437,7 @@ def _add_konflux_group(parser: CliArgumentParser) -> None:
         help=(
             "With --sync-fbc-e2e-snapshots: Snapshot context to satisfy. component omits the "
             "override label so Integration Service triggers component_<fbc> ITS (EPHC 420/421/422); "
-            "override (default) triggers override ITS (e2e-konflux-rhoai1-ocp422)."
+            "override (default) triggers override ITS (e2e-konflux-rhoai1-ocp50)."
         ),
     )
     konflux.add_argument(
@@ -445,8 +445,9 @@ def _add_konflux_group(parser: CliArgumentParser) -> None:
         metavar="LIST",
         default="",
         help=(
-            "With --sync-fbc-e2e-snapshots: comma-separated OCP minors to sync (default 420,421,422). "
-            "Use 422 alone for promotion-style konflux-rhoai1 cadence (~1–2/day cron)."
+            "With --sync-fbc-e2e-snapshots: comma-separated OCP minors to sync "
+            "(default 50 for override, 420,421,422 for component). "
+            "Use 50 alone for promotion-style konflux-rhoai1 cadence (~1–2/day cron)."
         ),
     )
     konflux.add_argument(
