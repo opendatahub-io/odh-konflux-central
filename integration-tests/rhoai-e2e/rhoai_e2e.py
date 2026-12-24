@@ -46,7 +46,7 @@ Examples:
   %(prog)s -l                                  # list last 10 runs
   %(prog)s --delete-pending-pipelines          # stop stuck/incomplete live runs
   %(prog)s --delete-pending-pipelines --dry-run
-  %(prog)s --enable-its e2e-konflux-rhoai1-ocp422
+  %(prog)s --enable-its e2e-konflux-rhoai1-ocp50
   %(prog)s --enable-its e2e-ephc-ocp422-aip-ray-mlf-ogx-ais-tr-sprk-cf-llam-dsw-wbi
   %(prog)s --run-its e2e-ephc-ocp420-wb-mr-msrv-mrt-maas --konflux-app testops-playpen
   %(prog)s --run-its e2e-ephc-ocp421-dcy-plat --konflux-app testops-playpen

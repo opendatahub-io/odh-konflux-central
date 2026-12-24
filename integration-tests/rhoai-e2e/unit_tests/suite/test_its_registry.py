@@ -9,7 +9,7 @@ from suite.constants import (
     DEFAULT_RHOAI_E2E_PIPELINE_TIMEOUT,
     E2E_EPHC_OCP420_CORE,
     E2E_EPHC_OCP421,
-    E2E_KONFLUX_RHOAI1_OCP422,
+    E2E_KONFLUX_RHOAI1_OCP50,
     ITS_PARAM_PIPELINE_TIMEOUT,
     ITS_PARAM_PIPELINERUN_GENERATE_PREFIX,
 )
@@ -130,7 +130,7 @@ def test_ephc_default_konflux_app_by_fbc_line() -> None:
 
 
 def test_resolve_run_its_snapshot_konflux_rhoai1() -> None:
-    path = resolve_integration_test_scenario_run_its_snapshot(_ROOT, "e2e-konflux-rhoai1-ocp422")
+    path = resolve_integration_test_scenario_run_its_snapshot(_ROOT, "e2e-konflux-rhoai1-ocp50")
     assert path is not None
     assert path.name == "test-snapshot-rh-nightly.yaml"
 
@@ -192,7 +192,7 @@ def test_list_manifests_includes_ephc_slice_its() -> None:
     assert "e2e-ephc-ocp420-wb-mr-msrv-mrt-maas" in names
     assert _EPHC_OCP422_NAME in names
     assert "e2e-ephc-ocp421-dcy-plat" in names
-    assert "e2e-konflux-rhoai1-ocp422" in names
+    assert "e2e-konflux-rhoai1-ocp50" in names
     assert "rhoai-e2e-ephc-ocp420" not in names
     assert "rhoai-e2e-ephc-ocp422-a" not in names
     assert "rhoai-e2e-ephc-ocp422-b" not in names
@@ -291,7 +291,7 @@ def test_its_manifests_point_at_pipelinerun_wrapper() -> None:
         (E2E_EPHC_OCP420_CORE, DEFAULT_RHOAI_E2E_PIPELINE_TIMEOUT),
         (E2E_EPHC_OCP421, DEFAULT_RHOAI_E2E_PIPELINE_TIMEOUT),
         (_EPHC_OCP422_NAME, DEFAULT_RHOAI_E2E_PIPELINE_TIMEOUT),
-        (E2E_KONFLUX_RHOAI1_OCP422, DEFAULT_KONFLUX_RHOAI1_PIPELINE_TIMEOUT),
+        (E2E_KONFLUX_RHOAI1_OCP50, DEFAULT_KONFLUX_RHOAI1_PIPELINE_TIMEOUT),
     ],
 )
 def test_its_wrapper_params(its_name: str, expected_timeout: str) -> None:

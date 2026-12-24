@@ -28,8 +28,7 @@
 #
 # After creation, Konflux detects the Snapshot and triggers a PipelineRun for
 # every matching IntegrationTestScenario on spec.application (and Enterprise Contract
-# may add separate runs). Prefer ``python3 integration-tests/rhoai-e2e/rhoai_e2e.py`` (prunes legacy ITS by
-# default for rhoai-tenant + testops-playpen) or run ``python3 integration-tests/rhoai-e2e/runners/report/prune_stale_testops_its.py`` first.
+# may add separate runs). Prefer ``python3 integration-tests/rhoai-e2e/rhoai_e2e.py``.
 # ``rhoai_e2e.py`` annotates trigger command/type (``rhoai-e2e.*``) and adds ``source.git`` on
 # Snapshot components so Konflux Reference uses an https URL (never raw Quay pullspecs).
 # Watch the rhoai-e2e run:

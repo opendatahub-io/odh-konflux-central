@@ -1027,7 +1027,7 @@ class RunnerTriggerMixin:
         if not (self.args.image or "").strip():
             raise AppError("--structural-tests requires --image <FBC pullspec>", 2)
         self._apply_konflux_git_inference_from_clone_or_env()
-        stub = self.script_dir / "tekton" / "its" / "its-e2e-konflux-rhoai1-ocp422.yaml"
+        stub = self.script_dir / "tekton" / "its" / "its-e2e-konflux-rhoai1-ocp50.yaml"
         self._stage_its_manifest_tmp(stub, push_context=False)
         self._clear_registry_params_from_staged_its(self.its_apply_tmp)
         self._yq_patch_its_konflux_git(
@@ -1430,19 +1430,22 @@ class RunnerTriggerMixin:
         from suite.constants import TRIGGER_TYPE_RH_NIGHTLY_AUTO
         from suite.rh_nightly_auto_trigger import locked_fbc_sync_state, save_last_triggered_state
 
-        slices = parse_fbc_sync_slices(getattr(self.args, "sync_fbc_slices", "") or "")
-        min_rhoai = "3.5"
-        force = bool(getattr(self.args, "force_sync_fbc", False))
-        dry_run = bool(getattr(self.args, "sync_fbc_dry_run", False))
         snapshot_context = parse_fbc_snapshot_context(
             getattr(self.args, "sync_fbc_context", "") or ""
         )
+        slices = parse_fbc_sync_slices(
+            getattr(self.args, "sync_fbc_slices", "") or "",
+            snapshot_context=snapshot_context,
+        )
+        min_rhoai = "3.5"
+        force = bool(getattr(self.args, "force_sync_fbc", False))
+        dry_run = bool(getattr(self.args, "sync_fbc_dry_run", False))
         if snapshot_context == FBC_SNAPSHOT_CONTEXT_OVERRIDE and any(
-            s in ("420", "421") for s in slices
+            s != "50" for s in slices
         ):
             print(
-                "WARN ocp-420/421: in-tree EPHC ITS use component_rhoai-fbc-fragment-ocp-* "
-                "contexts; override Snapshots will not trigger them. "
+                "WARN override Snapshots for ocp-420/421/422 will not trigger any ITS "
+                "(only override ITS is e2e-konflux-rhoai1-ocp50). "
                 "Pass --sync-fbc-context component.",
                 file=sys.stderr,
             )

@@ -36,18 +36,24 @@ _TRIGGER_TYPE_LABELS: dict[str, str] = {
 }
 
 def snapshot_url(*, ui_base_url: str, namespace: str, application: str, snapshot_name: str) -> str:
-    """Konflux UI URL for the triggering Snapshot, or "" when not derivable."""
+    """Konflux UI URL for the triggering Snapshot, or a site-relative path when ``ui_base_url`` is empty.
+
+    The path variant is resolvable against the UI origin already open in the browser
+    (``$KONFLUX_UI_ORIGIN + path``), so runs inside the cluster need no hardcoded server address.
+    Returns "" when ns/app/snapshot are not derivable.
+    """
     base = (ui_base_url or "").strip().rstrip("/")
     ns = (namespace or "").strip()
     app = (application or "").strip()
     snap = (snapshot_name or "").strip()
-    if not base or not ns or not app or not snap:
+    if not ns or not app or not snap:
         return ""
-    return (
-        f"{base}/ns/{urllib.parse.quote(ns)}"
+    path = (
+        f"/ns/{urllib.parse.quote(ns)}"
         f"/applications/{urllib.parse.quote(app)}"
         f"/snapshots/{urllib.parse.quote(snap)}"
     )
+    return f"{base}{path}" if base else path
 
 
 _EVENT_TYPE_LABELS: dict[str, str] = {
@@ -185,8 +191,16 @@ def build_pipeline_run_context_lines(
         lines.append(f"Konflux event: {describe_konflux_event(konflux_event)}")
     if (snapshot_name or "").strip():
         lines.append(f"Snapshot: {snapshot_name.strip()}")
-    if (snapshot_url or "").strip():
-        lines.append(f"Snapshot URL: {snapshot_url.strip()}")
+    url = (snapshot_url or "").strip()
+    if url:
+        if url.startswith("/"):
+            lines.append(f"Snapshot URL: <base-url>{url}")
+            lines.append(
+                "Snapshot hint: replace <base-url> with the Konflux UI origin in your browser "
+                "(PipelineRun page address bar), or click Snapshot on the PipelineRun Details tab"
+            )
+        else:
+            lines.append(f"Snapshot URL: {url}")
     if (fbc_component or "").strip():
         comp_line = f"FBC component: {fbc_component.strip()}"
         if digest:

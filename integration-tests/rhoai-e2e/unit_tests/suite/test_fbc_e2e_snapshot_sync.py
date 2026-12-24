@@ -48,14 +48,17 @@ class _Resolver:
 
 class TestFbcE2eSnapshotSync(unittest.TestCase):
     def test_parse_slices_default(self) -> None:
-        self.assertEqual(parse_fbc_sync_slices(""), ["420", "421", "422"])
+        self.assertEqual(parse_fbc_sync_slices(""), ["50"])
+        self.assertEqual(
+            parse_fbc_sync_slices("", snapshot_context="component"), ["420", "421", "422"]
+        )
 
     def test_parse_slices_422_only(self) -> None:
         self.assertEqual(parse_fbc_sync_slices("422"), ["422"])
 
     def test_parse_slices_ocp50(self) -> None:
         self.assertEqual(parse_fbc_sync_slices("50"), ["50"])
-        self.assertNotIn("50", parse_fbc_sync_slices(""))
+        self.assertNotIn("50", parse_fbc_sync_slices("", snapshot_context="component"))
 
     def test_parse_snapshot_context_default_and_component(self) -> None:
         self.assertEqual(parse_fbc_snapshot_context(""), FBC_SNAPSHOT_CONTEXT_OVERRIDE)

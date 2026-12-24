@@ -155,6 +155,20 @@ class PipelineRunContextTest(unittest.TestCase):
 
 
 class SnapshotUrlTest(unittest.TestCase):
+    def test_context_lines_relative_snapshot_url_uses_base_url_template(self) -> None:
+        lines = build_pipeline_run_context_lines(
+            pipelinerun_name="e2e-its-x",
+            snapshot_name="snap-1",
+            snapshot_url="/ns/rhoai-tenant/applications/app/snapshots/snap-1",
+        )
+        text = "\n".join(lines)
+        self.assertIn(
+            "Snapshot URL: <base-url>/ns/rhoai-tenant/applications/app/snapshots/snap-1",
+            text,
+        )
+        self.assertIn("Snapshot hint:", text)
+        self.assertNotIn("Snapshot URL: /ns/", text)
+
     def test_snapshot_url_in_context_lines(self) -> None:
         lines = build_pipeline_run_context_lines(
             pipelinerun_name="e2e-its-x",
@@ -194,6 +208,24 @@ class SnapshotUrlTest(unittest.TestCase):
         }
         ctx = context_from_pipelinerun_json(prj)
         self.assertEqual(ctx["snapshot_url"], "")
+
+    def test_context_snapshot_url_relative_path_without_ui_base(self) -> None:
+        prj = {
+            "metadata": {
+                "name": "e2e-its-x",
+                "namespace": "rhoai-tenant",
+                "annotations": {},
+                "labels": {
+                    "appstudio.openshift.io/snapshot": "snap-1",
+                    "appstudio.openshift.io/application": "rhoai-fbc-fragment-ocp-50",
+                },
+            }
+        }
+        ctx = context_from_pipelinerun_json(prj)
+        self.assertEqual(
+            ctx["snapshot_url"],
+            "/ns/rhoai-tenant/applications/rhoai-fbc-fragment-ocp-50/snapshots/snap-1",
+        )
 
     def test_context_lines_without_snapshot_url_omit_line(self) -> None:
         lines = build_pipeline_run_context_lines(pipelinerun_name="e2e-its-x", snapshot_name="snap-1")
