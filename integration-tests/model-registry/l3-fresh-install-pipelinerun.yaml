@@ -129,7 +129,11 @@ spec:
           script: |
             #!/usr/bin/env bash
             set -euo pipefail
-            [[ "$TENANT" == open-data-hub-tenant && "$COMPONENT" == odh-model-registry-operator-ci && "$TARGET_BRANCH" == stable ]]
+            [[ "$TENANT" == open-data-hub-tenant ]]
+            case "$COMPONENT/$TARGET_BRANCH" in
+              odh-model-registry-operator-ci/stable|odh-model-registry-operator-main-ci/main) ;;
+              *) echo "Unexpected Model Registry Component/target branch pair: $COMPONENT/$TARGET_BRANCH" >&2; exit 1 ;;
+            esac
             [[ "$SNAPSHOT_NAME" =~ ^[a-z0-9][-a-z0-9.]*$ ]]
             mkdir -p "$WORKSPACE/reports"
             snapshot=$(oc -n "$TENANT" --request-timeout=15s get snapshot "$SNAPSHOT_NAME" -o json)
