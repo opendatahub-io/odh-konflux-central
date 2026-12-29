@@ -1,55 +1,172 @@
 name: Build Integration Test Images
 
+permissions:
+  contents: read
+
 on:
+  workflow_dispatch:
+    inputs:
+      dockerfiles:
+        description: "Dockerfile paths to rebuild and publish (newline-separated), e.g. integration-tests/rhoai-e2e/Dockerfile.rhoai-e2e"
+        required: true
   push:
+    branches: [main]
     paths:
       - "integration-tests/**"
+      - ".github/workflows/build-integration-images.yml"
+      - "pipeline/select_images.py"
+      - "pipeline/tests/**"
+  pull_request:
+    branches: [main]
+    paths:
+      - "integration-tests/**"
+      - ".github/workflows/build-integration-images.yml"
+      - "pipeline/select_images.py"
+      - "pipeline/tests/**"
 
 jobs:
-  build:
+  build-check:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
+      - name: Test image selector
+        run: |
+          set -euo pipefail
+          python3 -m unittest pipeline.tests.test_select_images -v
+
+      - name: Detect affected Dockerfiles
+        id: changed
+        env:
+          DIFF_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          AFFECTED=$(python3 pipeline/select_images.py --diff-base "$DIFF_BASE" --diff-sha "${{ github.sha }}")
+          echo "Affected Dockerfiles:"
+          echo "$AFFECTED"
+
+          DELIM="ghdelim_${RANDOM}_$$"
+          {
+            echo "files<<$DELIM"
+            printf '%s\n' "$AFFECTED"
+            echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build changed images (no push)
+        if: steps.changed.outputs.files != ''
+        env:
+          FILES: ${{ steps.changed.outputs.files }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$FILES" | while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            case "$file" in
+              integration-tests/*/Dockerfile.*) ;;
+              *) echo "skipping unexpected path: $file"; exit 1 ;;
+            esac
+            TAG=$(basename "$file" | cut -d'.' -f2-)
+            case "$TAG" in
+              *[!a-z0-9_.-]*|'') echo "refusing unsafe tag: $TAG"; exit 1 ;;
+            esac
+            DIR=$(dirname "$file")
+
+            echo "Building quay.io/rhoai/rhoai-task-toolset:$TAG (no push)"
+
+            docker build \
+              --platform linux/amd64 \
+              -f "$file" \
+              -t "quay.io/rhoai/rhoai-task-toolset:$TAG" \
+              "$DIR"
+
+            if [ "$TAG" = "rhoai-e2e" ]; then
+              docker run --rm quay.io/rhoai/rhoai-task-toolset:$TAG -c 'python3 --version && python3 -c "import boto3, kubernetes, yaml" && oc version --client'
+            fi
+          done
+
+  build:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Test image selector
+        run: |
+          set -euo pipefail
+          python3 -m unittest pipeline.tests.test_select_images -v
+
       - name: Login to Quay
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.6.0
         with:
           registry: quay.io
           username: ${{ secrets.QUAY_USERNAME }}
           password: ${{ secrets.QUAY_PASSWORD }}
 
-      - name: Detect changed Dockerfiles
+      - name: Detect affected Dockerfiles
         id: changed
+        env:
+          DIFF_BASE: ${{ github.event.before }}
+          DISPATCH_FILES: ${{ github.event.inputs.dockerfiles }}
         run: |
-          echo "Checking changed files..."
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -z "$DISPATCH_FILES" ]; then
+              echo "error: manual republish requires explicit Dockerfile paths" >&2
+              exit 1
+            fi
+            AFFECTED=""
+            while IFS= read -r f; do
+              [ -n "$f" ] || continue
+              if ! git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
+                echo "error: $f is not tracked by git" >&2
+                exit 1
+              fi
+              AFFECTED="$AFFECTED$f"$'\n'
+            done <<< "$DISPATCH_FILES"
+            echo "Manual rebuild requested for:"
+          else
+            AFFECTED=$(python3 pipeline/select_images.py --diff-base "$DIFF_BASE" --diff-sha "${{ github.sha }}")
+            echo "Affected Dockerfiles:"
+          fi
+          echo "$AFFECTED"
 
-          CHANGED_FILES=$(git diff --name-only ${{ github.event.before }} ${{ github.sha }} | grep -E 'integration-tests/.*/Dockerfile\.' || true)
-
-          echo "Changed Dockerfiles:"
-          echo "$CHANGED_FILES"
-
-          echo "files<<EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGED_FILES" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          DELIM="ghdelim_${RANDOM}_$$"
+          {
+            echo "files<<$DELIM"
+            printf '%s\n' "$AFFECTED"
+            echo "$DELIM"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build and Push Images
         if: steps.changed.outputs.files != ''
+        env:
+          FILES: ${{ steps.changed.outputs.files }}
         run: |
-          for file in ${{ steps.changed.outputs.files }}
-          do
-            TAG=$(basename $file | cut -d'.' -f2)
-            DIR=$(dirname $file)
+          set -euo pipefail
+          printf '%s\n' "$FILES" | while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            case "$file" in
+              integration-tests/*/Dockerfile.*) ;;
+              *) echo "skipping unexpected path: $file"; exit 1 ;;
+            esac
+            TAG=$(basename "$file" | cut -d'.' -f2-)
+            case "$TAG" in
+              *[!a-z0-9_.-]*|'') echo "refusing unsafe tag: $TAG"; exit 1 ;;
+            esac
+            DIR=$(dirname "$file")
 
             echo "Building quay.io/rhoai/rhoai-task-toolset:$TAG"
 
             docker build \
-              -f $file \
-              -t quay.io/rhoai/rhoai-task-toolset:$TAG \
-              $DIR
+              --platform linux/amd64 \
+              -f "$file" \
+              -t "quay.io/rhoai/rhoai-task-toolset:$TAG" \
+              "$DIR"
 
-            docker push quay.io/rhoai/rhoai-task-toolset:$TAG
+            docker push "quay.io/rhoai/rhoai-task-toolset:$TAG"
           done
