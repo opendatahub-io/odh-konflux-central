@@ -958,7 +958,31 @@ The harness was renamed from **`olminstall`** to **`rhoai-e2e`** with **no backw
 
 **Upstream olminstall boundary (unchanged):** Tekton tasks **`olminstall-install-operator`** and **`olminstall-install-dep-operators`** still clone [data-hub/olminstall.git](https://gitlab.cee.redhat.com/data-hub/olminstall.git) at **`/workspace/olminstall`** using **`OLMINSTALL_*`** pipeline params.
 
+## Task image (`rhoai-task-toolset:rhoai-e2e`)
+
+**Status: published on merge to main, referenced in a follow-up PR.** All steps still run `quay.io/konflux-ci/konflux-test` until the flip lands; referencing the new image before it exists in the registry would make every PipelineRun fail at pull.
+
+[`Dockerfile.rhoai-e2e`](Dockerfile.rhoai-e2e) builds the rhoai-e2e task image:
+
+- Base: `registry.access.redhat.com/ubi10/python-312-minimal:10.3` (Python 3.12). UBI 10 amd64 requires an x86-64-v3 CPU; the build is amd64-only and ships amd64 CLI binaries.
+- OpenShift client `oc` + `kubectl` 4.21.47, sha256-verified from the release-specific mirror directory (`ocp/4.21.47/`); `git`, `skopeo`, `jq`, `yq`, `curl`, `tar`, `gzip`, `openssl`, `unzip`, `which`, `bash`.
+- Python inner tools come from [`requirements.image.txt`](requirements.image.txt), a hash-checked lock (`pip3 install --require-hashes`) - a tampered or drifting distribution fails the build; pins alone would not guarantee identical artifacts. Refresh the lock deliberately (header of that file), then rebuild and re-verify before pushing.
+- Runtime dependency fallbacks in the step scripts are unchanged from main; they install on demand into a scratch target only when a package is missing.
+- Build as root for Tekton volume-write compatibility (kept only if the non-root check below fails; otherwise switch during the flip). konflux-test stays for the Cypress in-cluster preflight (curl-only) and for steps on `rhoai-task-toolset:its`.
+
+**Publishing:** main owns the shared tag. [`.github/workflows/build-integration-images.yml`](../../.github/workflows/build-integration-images.yml) builds and pushes to `quay.io/rhoai/rhoai-task-toolset:<tag>` only for pushes to `main`; PRs get a build-and-smoke check (amd64 build, no push, no registry login). Merging this change therefore produces `quay.io/rhoai/rhoai-task-toolset:rhoai-e2e`. Scripts and the pipeline reference the image only after it exists (follow-up PR pins the pushed digest like `:its`).
+
+**Before switching Tekton (follow-up PR):** run one representative PipelineRun in the target Konflux namespace using the exact published digest. Verify:
+
+- the task pulls the image and runs the bundled CLIs (`oc`, `git`, `skopeo`, `yq`, python 3.12);
+- the task writes to its mounted workspace;
+- clones from internal GitLab succeed with TLS verification **enabled** and the tenant-approved CA bundle (not `OLMINSTALL_ALLOW_GIT_SSLVERIFY_FALSE=1`) - the image does not ship the RH IT CA, so the approved bundle must be mounted/available at runtime or baked in deliberately. If TLS-verified clones cannot be made to work, stop and escalate;
+- the task works when run as a **non-root UID** (the image defaults to root for Tekton mount compatibility). If non-root fails on workspace writes or tools, keep root only as a documented exception in this README and in the follow-up PR description, with the specific failing evidence;
+- the target workers support x86-64-v3 (UBI 10 amd64 requirement).
+
+Then flip the references and pin the digest.
+
 ## Maintenance
 
-- **Image digest pins** - Some steps in [`tekton/pipelines/rhoai-e2e-pipeline.yaml`](tekton/pipelines/rhoai-e2e-pipeline.yaml) pin tool images by digest (e.g. `konflux-test:stable@sha256:…`) so runs stay reproducible; refresh those digests on whatever cadence your team uses and re-run the pipeline after each bump.
+- **Image digest pins** - Some steps in [`tekton/pipelines/rhoai-e2e-pipeline.yaml`](tekton/pipelines/rhoai-e2e-pipeline.yaml) pin tool images by digest (e.g. `rhoai-task-toolset:rhoai-e2e` once flipped, see [Task image](#task-image-rhoai-task-toolsetrhoai-e2e)) so runs stay reproducible; refresh those digests on whatever cadence your team uses and re-run the pipeline after each bump.
 - **BVT image** - **`opendatahub-tests-prepare`** resolves a versioned or `:latest` [`opendatahub-tests`](https://quay.io/repository/opendatahub/opendatahub-tests) image. **`bvt-health-checks`** runs **`uv run pytest`** where a cluster is available.

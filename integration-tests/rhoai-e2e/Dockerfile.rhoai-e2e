@@ -1,0 +1,74 @@
+# UBI 10 runtime for the rhoai-e2e Tekton steps.
+#
+# In-image Python tools are installed from requirements.image.txt, a hash-checked
+# lock (pip --require-hashes). Refresh per the header of that file, then rebuild
+# and re-verify before pushing.
+# The Tekton steps should pin this image to a digest - see integration-tests/rhoai-e2e/README.md
+# ("rhoai-e2e task image").
+# Build for linux/amd64 only (x86-64-v3 CPU requirement, see Red Hat UBI 10 amd64 notes);
+# the amd64 CLI binaries below are downloaded unconditionally.
+#
+# OpenShift client 4.21.47 (stable) is fetched from mirror.openshift.com and verified against
+# the published sha256sum.txt entry for that release.
+#
+# Built and pushed by .github/workflows/build-integration-images.yml on merge to main
+# (a changed integration-tests/**/Dockerfile.<tag> - or a declared extra input, see
+# pipeline/select_images.py EXTRA_INPUTS - is built with that directory as context
+# and pushed to quay.io/rhoai/rhoai-task-toolset:<tag>). This file's tag is `rhoai-e2e`.
+# Manual republish: run the workflow with workflow_dispatch from main, listing the
+# explicit Dockerfile paths to rebuild and push (git-tracked paths only).
+#
+# Local build:  docker build --platform linux/amd64 \
+#                 -f integration-tests/rhoai-e2e/Dockerfile.rhoai-e2e \
+#                 -t quay.io/rhoai/rhoai-task-toolset:rhoai-e2e integration-tests/rhoai-e2e
+# After the first push, pin the pushed digest in the tekton yamls (like `:its`).
+FROM registry.access.redhat.com/ubi10/python-312-minimal:10.3@sha256:137747497384b73e69bb9789d4ec0708d4119bd63cd730b0527758c6d57f42d4
+
+# x86-64-v3 CPU requirement (see Red Hat UBI 10 amd64 notes).
+
+ARG OC_CLIENT_VERSION=4.21.47
+ARG OC_CLIENT_SHA256=19ab92f22cb0a24a80d7cfcfb625140da1d07f60b0c85cdbef633e4926c0cb92
+ARG YQ_VERSION=4.55.1
+ARG YQ_SHA256=9712220c831772cd6f82598900dafb30542ba525d0345d8b0b7eda5fe7bd12ee
+
+# Build as root (konflux-test parity for Tekton volume writes); see USER note below.
+USER 0
+
+# OS packages and CLIs first: a lockfile edit must not invalidate these layers.
+RUN microdnf install -y \
+        bash \
+        ca-certificates \
+        curl \
+        findutils \
+        git \
+        gzip \
+        jq \
+        openssl \
+        skopeo \
+        tar \
+        unzip \
+        which \
+    && curl -fsSL "https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/ocp/${OC_CLIENT_VERSION}/openshift-client-linux-${OC_CLIENT_VERSION}.tar.gz" -o /tmp/openshift-client-linux.tar.gz \
+    && echo "${OC_CLIENT_SHA256}  /tmp/openshift-client-linux.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/openshift-client-linux.tar.gz -C /usr/bin oc kubectl && chmod 0755 /usr/bin/oc /usr/bin/kubectl \
+    && rm -f /tmp/openshift-client-linux.tar.gz \
+    && curl -fsSL "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64.tar.gz" -o /tmp/yq.tar.gz \
+    && echo "${YQ_SHA256}  /tmp/yq.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/yq.tar.gz -C /usr/bin && mv /usr/bin/yq_linux_amd64 /usr/bin/yq && chmod 0755 /usr/bin/yq \
+    && rm -f /tmp/yq.tar.gz \
+    && microdnf clean all
+
+COPY requirements.image.txt /opt/rhoai-e2e/requirements.image.txt
+
+RUN pip3 install --no-cache-dir --disable-pip-version-check \
+        --require-hashes -r /opt/rhoai-e2e/requirements.image.txt
+
+LABEL name="rhoai-e2e" \
+      summary="UBI 10 test image for rhoai-e2e Tekton integration test steps" \
+      description="Python 3.12 with latest boto3/PyYAML/kubernetes/pytest, OpenShift client 4.21.47, git, skopeo, jq" \
+      vendor="Red Hat" \
+      maintainer="rhoai-e2e"
+
+# Keep root at runtime to match konflux-test drop-in semantics (Tekton mounts).
+USER 0
+ENTRYPOINT ["/usr/bin/bash"]
