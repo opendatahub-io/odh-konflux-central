@@ -22,7 +22,7 @@
 #                 -f integration-tests/rhoai-e2e/Dockerfile.rhoai-e2e \
 #                 -t quay.io/rhoai/rhoai-task-toolset:rhoai-e2e integration-tests/rhoai-e2e
 # After the first push, pin the pushed digest in the tekton yamls (like `:its`).
-FROM registry.access.redhat.com/ubi10/python-312-minimal:10.3@sha256:137747497384b73e69bb9789d4ec0708d4119bd63cd730b0527758c6d57f42d4
+FROM registry.access.redhat.com/ubi10/python-312-minimal:10.3-1797985372@sha256:137747497384b73e69bb9789d4ec0708d4119bd63cd730b0527758c6d57f42d4
 
 # x86-64-v3 CPU requirement (see Red Hat UBI 10 amd64 notes).
 
