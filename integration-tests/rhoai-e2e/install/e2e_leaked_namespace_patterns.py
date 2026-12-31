@@ -11,10 +11,12 @@ LEAKED_TENANT_NS_PATTERNS: tuple[re.Pattern[str], ...] = (
 )
 
 # Fixed names from opendatahub-tests or rhoai-e2e harness prep.
+# NOTE: ``openldap`` (createIDP / htpasswd secret staging) must never be deleted:
+# opendatahub-tests' ``non_admin_user_password`` fixture reads ``openldap/openldap``
+# and the AI Gateway smoke fails with 404 on clusters without it.
 LEAKED_COMPONENT_TEST_NS_EXACT: frozenset[str] = frozenset(
     {
         "dspa-test",  # ds-pipelines ginkgo default NAMESPACE
-        "openldap",  # createIDP / htpasswd secret staging
         "ovms-onnx-probes",
         "ovms-smoke",
         "triton-onnx-probes",
@@ -66,6 +68,7 @@ LEAKED_NAMESPACE_DELETE_EXCLUDED: frozenset[str] = frozenset(
         "kube-public",
         "kube-system",
         "oidc",  # BYOIDC credentials (oidc/byoidc-credentials) on hosted clusters
+        "openldap",  # createIDP / htpasswd staging; opendatahub-tests reads openldap/openldap
         "opendatahub-ogx-system",
         "openshift",
     }

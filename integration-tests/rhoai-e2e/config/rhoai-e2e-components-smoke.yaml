@@ -713,6 +713,9 @@ components:
       requiresMinimalDeps: true
       setupDependenciesArgs: "-M"
       requiresShiftLeftEnv: true
+      # ROSA HCP / HyperShift blocks OAuth IdP patches — use the admin SA like the
+      # other unprivileged-client components (openldap does not exist on the recreated cluster).
+      pytestExtraArgs: "--tc use_unprivileged_client:False"
       artifactPrefix: ai-gateway-smoke
       minPassRateForSuccess: 0.9
       componentTestTimeoutByGate:

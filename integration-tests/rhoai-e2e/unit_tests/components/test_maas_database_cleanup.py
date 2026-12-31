@@ -21,7 +21,7 @@ class MaasDatabaseCleanupTest(unittest.TestCase):
         "components.maas_billing.database._maas_postgres_location",
         return_value=("redhat-ai-gateway-infra", "maas-postgres"),
     )
-    def test_cleanup_resets_operator_postgres_instead_of_deleting_ns(
+    def test_cleanup_resets_operator_postgres_without_deleting_ns_or_secrets(
         self,
         _location,
         delete_secrets,
@@ -31,9 +31,49 @@ class MaasDatabaseCleanupTest(unittest.TestCase):
         from components.maas_billing.database import cleanup_maas_postgres_infra
 
         cleanup_maas_postgres_infra()
-        delete_secrets.assert_called_once_with()
+        delete_secrets.assert_not_called()
         reset_db.assert_called_once_with("redhat-ai-gateway-infra", "maas-postgres")
         delete_ns.assert_not_called()
+
+    @patch("components.maas_billing.database._reset_maas_postgres_database")
+    @patch("components.maas_billing.database._delete_namespace_if_present")
+    @patch("components.maas_billing.database._delete_maas_db_secrets")
+    @patch(
+        "components.maas_billing.database._maas_postgres_location",
+        return_value=("odh-ai-gateway-infra", "postgres"),
+    )
+    def test_cleanup_default_keeps_secrets_and_namespace_and_resets_db(
+        self,
+        _location,
+        delete_secrets,
+        delete_ns,
+        reset_db,
+    ) -> None:
+        from components.maas_billing.database import cleanup_maas_postgres_infra
+
+        cleanup_maas_postgres_infra()
+        delete_secrets.assert_not_called()
+        reset_db.assert_called_once_with("odh-ai-gateway-infra", "postgres")
+        delete_ns.assert_not_called()
+
+    @patch.dict("os.environ", {"MAAS_CLEANUP_INFRA": "1"})
+    @patch("components.maas_billing.database._delete_namespace_if_present")
+    @patch("components.maas_billing.database._delete_maas_db_secrets")
+    @patch(
+        "components.maas_billing.database._maas_postgres_location",
+        return_value=("odh-ai-gateway-infra", "postgres"),
+    )
+    def test_cleanup_full_wipe_with_opt_in_restores_old_behavior(
+        self,
+        _location,
+        delete_secrets,
+        delete_ns,
+    ) -> None:
+        from components.maas_billing.database import cleanup_maas_database_infra
+
+        cleanup_maas_database_infra()
+        delete_secrets.assert_called_once_with()
+        self.assertEqual(delete_ns.call_count, 2)
 
     @patch("components.maas_billing.database._read_operator_maas_postgres_credentials", return_value=("maas", "secret", "maas"))
     @patch("components.maas_billing.database._postgres_deploy_ready", return_value=True)
@@ -52,6 +92,7 @@ class MaasDatabaseCleanupTest(unittest.TestCase):
         self.assertIn("DROP DATABASE IF EXISTS maas;", executed_sql[1])
         self.assertIn("CREATE DATABASE maas OWNER maas;", executed_sql[2])
 
+    @patch.dict("os.environ", {"MAAS_CLEANUP_INFRA": "1"})
     @patch("components.maas_billing.database._delete_namespace_if_present")
     @patch("components.maas_billing.database._delete_maas_db_secrets")
     @patch(

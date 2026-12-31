@@ -497,13 +497,28 @@ def _reset_maas_postgres_database(infra_ns: str, deploy: str) -> bool:
     return True
 
 
+def _maas_infra_wipe_enabled() -> bool:
+    return os.environ.get("MAAS_CLEANUP_INFRA", "").strip().lower() in ("1", "true", "yes")
+
+
 def cleanup_maas_postgres_infra(*, wait: bool = True) -> None:
-    """Remove MaaS Postgres/DB secrets and infra namespace before operator cleanup."""
+    """Minimal MaaS infra cleanup before operator cleanup.
+
+    Default (minimal cleanup): keep ``maas-db-config`` secrets and the MaaS infra
+    namespace; only reset the probed Postgres database so a stale schema cannot wedge
+    ``maas-api``. Set ``MAAS_CLEANUP_INFRA=1`` to restore the full wipe (deletes the
+    secrets and the ``odh-ai-gateway-infra`` namespace when the probe location is the
+    app namespace).
+    """
     timeout_sec = int(
         os.environ.get("MAAS_INFRA_CLEANUP_TIMEOUT_SEC", str(_DEFAULT_MAAS_INFRA_CLEANUP_TIMEOUT_SEC))
     )
-    _delete_maas_db_secrets()
     pg_ns, pg_deploy = _maas_postgres_location()
+    if not _maas_infra_wipe_enabled():
+        if pg_ns and pg_deploy:
+            _reset_maas_postgres_database(pg_ns, pg_deploy)
+        return
+    _delete_maas_db_secrets()
     if pg_ns == _RHOAI_GATEWAY_INFRA_NS:
         _reset_maas_postgres_database(pg_ns, pg_deploy)
     else:
