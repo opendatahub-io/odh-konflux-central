@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Re-write RUN_SMOKE_<id> Tekton results after export_component_plan version gates.
 
-Runs in **opendatahub-tests-prepare** after ``export_component_plan`` (same task declares
-``RUN_SMOKE_<id>`` results; ``TASK_MESSAGE`` is capped to preserve Tekton result budget).
+Runs in **opendatahub-tests-prepare** as a task ``finally`` step (after ``export_component_plan``
+when it ran; all-false fallback when it did not). The same task declares the
+``RUN_SMOKE_<id>`` results; ``TASK_MESSAGE`` is capped to preserve the Tekton result budget.
 """
 
 from __future__ import annotations
@@ -47,6 +48,35 @@ def _collect_result_paths(catalog_ids: tuple[str, ...]) -> dict[str, str]:
     return out
 
 
+def _write_all_false(
+    catalog_ids: tuple[str, ...],
+    *,
+    result_paths: dict[str, str],
+    results_base: Path,
+    version_skipped_path: str,
+    run_smoke_flags_path: str,
+) -> int:
+    flags = {cid: False for cid in catalog_ids}
+    if write_run_smoke_tekton_results(
+        flags, result_paths=result_paths, results_base=results_base
+    ):
+        return 1
+    if version_skipped_path:
+        Path(version_skipped_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(version_skipped_path).write_text(
+            json.dumps({"operator_version": "", "components": [], "summary": ""}, indent=2)
+            + "\n",
+            encoding="utf-8",
+        )
+    if run_smoke_flags_path:
+        Path(run_smoke_flags_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(run_smoke_flags_path).write_text(
+            json.dumps(flags, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+    return 0
+
+
 def main() -> int:
     run_component_tests = _truthy(os.environ.get("RUN_COMPONENT_TESTS", ""))
     plan_path = os.environ.get("COMPONENT_TEST_PLAN_JSON", "").strip()
@@ -66,39 +96,42 @@ def main() -> int:
         return 1
 
     if not run_component_tests:
-        flags = {cid: False for cid in catalog_ids}
-        if write_run_smoke_tekton_results(
-            flags, result_paths=result_paths, results_base=results_base
-        ):
-            return 1
-        if version_skipped_path:
-            Path(version_skipped_path).parent.mkdir(parents=True, exist_ok=True)
-            Path(version_skipped_path).write_text(
-                json.dumps({"operator_version": "", "components": [], "summary": ""}, indent=2)
-                + "\n",
-                encoding="utf-8",
-            )
-        if run_smoke_flags_path:
-            Path(run_smoke_flags_path).parent.mkdir(parents=True, exist_ok=True)
-            Path(run_smoke_flags_path).write_text(
-                json.dumps(flags, indent=2, sort_keys=True) + "\n",
-                encoding="utf-8",
-            )
-        print("RUN_SMOKE_* refreshed (component tests disabled — all false)", flush=True)
-        return 0
+        rc = _write_all_false(
+            catalog_ids,
+            result_paths=result_paths,
+            results_base=results_base,
+            version_skipped_path=version_skipped_path,
+            run_smoke_flags_path=run_smoke_flags_path,
+        )
+        if rc == 0:
+            print("RUN_SMOKE_* refreshed (component tests disabled — all false)", flush=True)
+        return rc
 
-    if not plan_path:
-        print("COMPONENT_TEST_PLAN_JSON is required when RUN_COMPONENT_TESTS=true", file=sys.stderr)
-        return 1
-    plan_file = Path(plan_path)
-    if not plan_file.is_file():
+    plan_file = Path(plan_path) if plan_path else None
+    plan = None
+    if plan_file is not None and plan_file.is_file():
+        try:
+            plan = _load_plan(plan_file)
+        except (json.JSONDecodeError, OSError) as exc:
+            print(
+                f"WARN: component test plan unreadable at {plan_file}: {exc}",
+                file=sys.stderr,
+            )
+    if plan is None:
+        # Plan missing/corrupt: keep flags deterministic so test-* grey-skip and
+        # summaries still render. opendatahub-tests-prepare reports the failure.
         print(
-            f"ERROR: component test plan missing at {plan_path}; "
-            "opendatahub-tests-prepare must export it first",
+            f"WARN: component test plan missing or unreadable at {plan_path or '<unset>'}; "
+            "writing all-false RUN_SMOKE_* flags",
             file=sys.stderr,
         )
-        return 1
-    plan = _load_plan(plan_file)
+        return _write_all_false(
+            catalog_ids,
+            result_paths=result_paths,
+            results_base=results_base,
+            version_skipped_path=version_skipped_path,
+            run_smoke_flags_path=run_smoke_flags_path,
+        )
     flags = compute_version_aware_run_smoke_flags(
         plan,
         run_component_tests=True,

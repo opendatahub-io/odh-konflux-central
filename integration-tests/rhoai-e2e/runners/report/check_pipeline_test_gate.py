@@ -99,7 +99,6 @@ def _check_bvt_preflight_gate(raw: str) -> tuple[int, str]:
         data,
         gate_label="BVT",
         allow_all_skipped_note_prefix="bvt:",
-        strict=True,
     )
 
 

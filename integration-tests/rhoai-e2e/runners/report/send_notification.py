@@ -53,7 +53,7 @@ def main() -> int:
     pipeline_run = require_env("PIPELINE_RUN_NAME")
     operator_version = os.environ.get("OPERATOR_VERSION", "(unknown)").strip() or "(unknown)"
     fbcf_image = os.environ.get("FBCF_IMAGE", "(unknown)").strip() or "(unknown)"
-    tests_csv = os.environ.get("TEST_GATES", "").strip() or os.environ.get("TESTS", "").strip()
+    tests_csv = os.environ.get("TEST_GATES", "").strip()
     components_csv = os.environ.get("COMPONENTS", "").strip()
     channel_id = os.environ.get("SLACK_CHANNEL_ID", "").strip()
     webhook_url = os.environ.get("SLACK_WEBHOOK_URL", "").strip()

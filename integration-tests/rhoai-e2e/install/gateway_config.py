@@ -1184,23 +1184,27 @@ def wait_servicemesh_csv_succeeded(
     deadline = time.monotonic() + timeout_sec
     while time.monotonic() < deadline:
         r = oc_run(
-            ["get", "csv", "-n", namespace, "-o", "json"],
+            [
+                "get",
+                "csv",
+                "-n",
+                namespace,
+                "-o",
+                'jsonpath={range .items[*]}{.metadata.name}{" "}{.status.phase}{"\\n"}{end}',
+            ],
             check=False,
             capture_output=True,
             timeout=60,
         )
         if r.returncode == 0:
-            try:
-                doc = json.loads(r.stdout or "{}")
-            except json.JSONDecodeError:
-                doc = {}
-            for item in doc.get("items") or []:
-                if not isinstance(item, dict):
+            for line in (r.stdout or "").splitlines():
+                parts = line.split()
+                if len(parts) != 2:
                     continue
-                name = ((item.get("metadata") or {}).get("name") or "").lower()
+                name = parts[0].lower()
                 if not name.startswith(_SERVICEMESH_CSV_PREFIX):
                     continue
-                phase = ((item.get("status") or {}).get("phase") or "").strip()
+                phase = parts[1].strip()
                 if phase == "Succeeded":
                     print(f"✓ Service Mesh CSV {name} is Succeeded", flush=True)
                     return True

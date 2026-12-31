@@ -43,11 +43,6 @@ def infer_cleanup_param(*, product: str, rhoai_version: str = "") -> str:
         return "true"
     return "false"
 
-_LEGACY_ITS_PARAM_ALIASES = frozenset(
-    {"FBCF_COMPONENT_NAME", "FBCF_IMAGE_DISPLAY", "UPDATE_CHANNEL_DISPLAY", "TESTS"}
-)
-
-
 @dataclass(frozen=True)
 class TriggerContext:
     """CLI / runner inputs (not Tekton param names)."""
@@ -134,10 +129,9 @@ def _rhoai_fbc_name(ctx: TriggerContext) -> str:
     resolved = (ctx.resolved_rhoai_fbc_name or "").strip()
     if resolved:
         return resolved
-    for key in ("RHOAI_FBC_NAME", "FBCF_COMPONENT_NAME"):
-        candidate = (ctx.committed_its_params.get(key) or "").strip()
-        if candidate:
-            return candidate
+    candidate = (ctx.committed_its_params.get("RHOAI_FBC_NAME") or "").strip()
+    if candidate:
+        return candidate
     if ctx.snapshot_yaml:
         from runners.cli.runner_support import first_snapshot_component_name
 
@@ -309,6 +303,12 @@ TRIGGER_PARAMS: tuple[TriggerParam, ...] = (
         ),
         cli_when=lambda a: getattr(a, "cleanup_opt_out", False),
         cli_value=lambda a: "false",
+    ),
+    TriggerParam(
+        "STOP_CLUSTER_POST_BUILD",
+        "false",
+        cli_when=lambda a: bool(getattr(a, "stop_cluster_post_build", False)),
+        cli_value=lambda a: "true",
     ),
     TriggerParam(
         "PRODUCT",
@@ -604,7 +604,7 @@ def trigger_param_names_phase1() -> frozenset[str]:
 
 def trigger_params_to_clear_on_stage() -> frozenset[str]:
     # ITS manifests pin FBC_STRUCTURAL=true; keep it when staging for --run-its re-patch.
-    return (trigger_param_names() | _LEGACY_ITS_PARAM_ALIASES) - frozenset({"FBC_STRUCTURAL"})
+    return trigger_param_names() - frozenset({"FBC_STRUCTURAL"})
 
 
 def _infer(spec: TriggerParam, ctx: TriggerContext) -> str | None:
@@ -800,7 +800,7 @@ def read_trigger_its_params(manifest_path: Path | None) -> dict[str, str]:
 
 def read_committed_its_params(its_file: Path) -> dict[str, str]:
     out: dict[str, str] = {}
-    for name in trigger_param_names() | _LEGACY_ITS_PARAM_ALIASES:
+    for name in trigger_param_names():
         value = its_manifest_param(its_file, name)
         if value:
             out[name] = value

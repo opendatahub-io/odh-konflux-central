@@ -49,22 +49,6 @@ def fbc_e2e_sync_state_cluster_id(
     return f"{FBC_E2E_SYNC_CLUSTER_ID}:{ns}:{context}"
 
 
-def _migrate_legacy_override_state(
-    state: dict[str, Any], namespace: str, slices: list[str], context: str
-) -> None:
-    """Carry pre-context override dedupe records into the context-scoped key."""
-    if context != FBC_SNAPSHOT_CONTEXT_OVERRIDE:
-        return
-    ns = (namespace or "").strip() or "default"
-    scoped_id = fbc_e2e_sync_state_cluster_id(ns, context)
-    for slice_key in slices:
-        _app, component = FBC_E2E_SYNC_SLICES[slice_key]
-        legacy_key = f"{FBC_E2E_SYNC_CLUSTER_ID}:{ns}:{component}"
-        scoped_key = last_triggered_state_key(scoped_id, component)
-        if scoped_key not in state and legacy_key in state:
-            state[scoped_key] = state[legacy_key]
-
-
 def is_fbc_e2e_override_snapshot(snap_obj: dict[str, Any]) -> bool:
     """True for manual Snapshots created by ``--sync-fbc-e2e-snapshots`` (not FBC builds)."""
     meta = snap_obj.get("metadata")
@@ -146,7 +130,6 @@ def plan_fbc_e2e_snapshot_sync(
 ) -> list[dict[str, Any]]:
     plans: list[dict[str, Any]] = []
     context = parse_fbc_snapshot_context(snapshot_context)
-    _migrate_legacy_override_state(state, namespace, slices, context)
     for slice_key in slices:
         app, component = FBC_E2E_SYNC_SLICES[slice_key]
         _ts, image, snap_meta = resolver.latest_named_component_image_on_application(

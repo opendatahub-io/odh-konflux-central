@@ -80,7 +80,7 @@ spec:
         - input: "$(params.CLUSTER_SOURCE)"
           operator: in
           values: ["", "EPHC"]
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       env:
         - name: TESTS_SHARED
           value: $(workspaces.tests-shared.path)
@@ -98,7 +98,7 @@ spec:
         - input: "$(params.CLUSTER_SOURCE)"
           operator: in
           values: ["", "EPHC"]
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       volumeMounts:
         - name: credentials
           mountPath: /credentials
@@ -126,7 +126,7 @@ spec:
         - input: "$(params.CLUSTER_SOURCE)"
           operator: notin
           values: ["", "EPHC"]
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       volumeMounts:
         - name: credentials
           mountPath: /credentials
@@ -148,7 +148,7 @@ spec:
 
     - name: sync-kubeconfig-to-workspace
       displayName: Copy kubeconfig to shared workspace
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       volumeMounts:
         - name: credentials
           mountPath: /credentials
@@ -173,7 +173,7 @@ spec:
     - name: verify-operator-dashboard
       displayName: Wait for dashboard ready
       onError: continue
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       env:
         - name: KUBECONFIG
           value: $(workspaces.tests-shared.path)/credentials/kubeconfig
@@ -211,7 +211,7 @@ spec:
     - name: write-konflux-task-summary
       displayName: Write Konflux task summary
       onError: continue
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       env:
         - {name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path)}
         - name: PIPELINE_TASK
@@ -226,7 +226,7 @@ spec:
         exec bash "${SCRIPTS_REPO_ROOT}/tekton/scripts/run_write_task_message.sh"
     - name: finalize-verify-operator-ready
       displayName: Propagate verify-operator-ready outcome
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       script: |
         #!/bin/bash
         set -euo pipefail

@@ -179,15 +179,11 @@ def collect_upload_files(
     *,
     patterns: tuple[str, ...] = DEFAULT_UPLOAD_PATTERNS,
 ) -> list[Path]:
-    """Return JUnit/log files under results/ (and legacy gate dirs) matching *patterns*."""
+    """Return JUnit/log files under results/ matching *patterns*."""
     scan_dirs: list[Path] = []
     results = tests_payload_results_dir(payload_root)
     if results.is_dir():
         scan_dirs.append(results)
-    for legacy in ("bvt", "smoke"):
-        legacy_dir = payload_root / legacy
-        if legacy_dir.is_dir():
-            scan_dirs.append(legacy_dir)
 
     matched: list[Path] = []
     seen: set[str] = set()

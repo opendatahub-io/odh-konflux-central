@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +14,7 @@ from k8s.vault_runtime import (
     _normalize_dockerconfigjson_blob,
     fetch_quay_dockerconfig_from_vault,
     load_hcp_install_aws_credentials,
+    load_ocm_access_token,
     merge_model_serving_env,
     parse_env_file_blob,
     rosa_hcp_kyverno_staged_from_vault,
@@ -333,6 +335,55 @@ class LoadHcpInstallAwsCredentialsTest(unittest.TestCase):
                 creds = load_hcp_install_aws_credentials(auth_dir=auth, environ={})
         self.assertEqual(creds["AWS_ACCESS_KEY_ID"], "AKIA_OPENSHIFT")
         self.assertEqual(creds["AWS_SECRET_ACCESS_KEY"], "openshift-secret")
+
+
+class LoadOcmAccessTokenTest(unittest.TestCase):
+    def test_env_token_is_returned_as_is(self) -> None:
+        with mock.patch.dict(os.environ, {"ROSA_HCP_OCM_TOKEN": "env-token"}):
+            self.assertEqual(load_ocm_access_token(environ=os.environ), "env-token")
+
+    def test_vault_offline_token_is_exchanged(self) -> None:
+        class _Resp:
+            def __init__(self, body: bytes) -> None:
+                self._body = body
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> "_Resp":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        exchange = mock.Mock(return_value=_Resp(json.dumps({"access_token": "at-123"}).encode()))
+        with (
+            mock.patch.dict(os.environ, {}, clear=False),
+            mock.patch("k8s.vault_runtime.load_ocm_api_token", return_value="offline-123"),
+        ):
+            os.environ.pop("ROSA_HCP_OCM_TOKEN", None)
+            token = load_ocm_access_token(urlopen=exchange)
+        self.assertEqual(token, "at-123")
+        req = exchange.call_args[0][0]
+        self.assertIn("grant_type=refresh_token", req.data.decode("utf-8"))
+        self.assertIn("client_id=cloud-services", req.data.decode("utf-8"))
+        self.assertIn("refresh_token=offline-123", req.data.decode("utf-8"))
+
+    def test_exchange_failure_returns_empty(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {}, clear=False),
+            mock.patch("k8s.vault_runtime.load_ocm_api_token", return_value="offline-123"),
+        ):
+            os.environ.pop("ROSA_HCP_OCM_TOKEN", None)
+            self.assertEqual(load_ocm_access_token(urlopen=mock.Mock(side_effect=OSError("boom"))), "")
+
+    def test_no_offline_token_returns_empty(self) -> None:
+        with (
+            mock.patch.dict(os.environ, {}, clear=False),
+            mock.patch("k8s.vault_runtime.load_ocm_api_token", return_value=""),
+        ):
+            os.environ.pop("ROSA_HCP_OCM_TOKEN", None)
+            self.assertEqual(load_ocm_access_token(urlopen=mock.Mock()), "")
 
 
 if __name__ == "__main__":

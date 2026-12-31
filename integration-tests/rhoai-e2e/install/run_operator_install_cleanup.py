@@ -33,6 +33,7 @@ def run_cleanup_operator(*, operator_install_dir: Path, kubeconfig: str | Path) 
         cleanup_maas_tenant_namespace,
     )
     from components.maas_billing.bbr_pre_processing import cleanup_stale_maas_ingress_workloads
+    from install.dependency_namespace_cleanup import cleanup_dependency_namespaces
     from install.dependency_operator_csv_cleanup import cleanup_dependency_operator_csvs
     from install.leaked_component_namespace_cleanup import cleanup_leaked_component_test_namespaces
     from install.leaked_tenant_namespace_cleanup import cleanup_leaked_tenant_namespaces
@@ -77,6 +78,14 @@ def run_cleanup_operator(*, operator_install_dir: Path, kubeconfig: str | Path) 
     except Exception as exc:
         print(
             f"WARN: dependency operator CSV pre-cleanup failed ({exc}); continuing with operator cleanup",
+            file=sys.stderr,
+            flush=True,
+        )
+    try:
+        cleanup_dependency_namespaces()
+    except Exception as exc:
+        print(
+            f"WARN: dependency namespace pre-cleanup failed ({exc}); continuing with operator cleanup",
             file=sys.stderr,
             flush=True,
         )

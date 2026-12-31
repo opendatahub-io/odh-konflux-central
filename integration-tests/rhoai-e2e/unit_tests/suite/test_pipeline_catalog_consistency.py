@@ -33,7 +33,7 @@ def _resolve_run_smoke_order_from_pipeline(
     *,
     catalog_component_ids: tuple[str, ...],
 ) -> tuple[str, ...]:
-    """Serial test-* chain order for resolve-component-run-flags result display."""
+    """Serial test-* chain order for opendatahub-tests-prepare RUN_SMOKE_* result display."""
     from suite.component_smoke_flag_refresh import catalog_ids_with_run_smoke_result
 
     tasks = pipeline_doc.get("spec", {}).get("tasks") or []
@@ -72,7 +72,7 @@ def _catalog_ids() -> list[str]:
     return [c["konflux"]["id"] for c in cat["components"]]
 
 def _catalog_ids_requiring_run_smoke_result() -> list[str]:
-    """Catalog ids with version-aware RUN_SMOKE_<id> on resolve-component-run-flags."""
+    """Catalog ids with version-aware RUN_SMOKE_<id> on opendatahub-tests-prepare."""
     from suite.component_smoke_flag_refresh import catalog_ids_with_run_smoke_result
 
     return list(catalog_ids_with_run_smoke_result(tuple(_catalog_ids())))
@@ -83,12 +83,12 @@ def _catalog_ids_requiring_parse_run_smoke_result() -> list[str]:
 
     return list(parse_pipeline_run_smoke_result_ids(tuple(_catalog_ids())))
 
-def _resolve_task_results() -> set[str]:
+def _prepare_task_results() -> set[str]:
     pipeline = _pipeline_doc()
-    resolve = next(
-        t for t in pipeline["spec"]["tasks"] if t["name"] == "resolve-component-run-flags"
+    prepare = next(
+        t for t in pipeline["spec"]["tasks"] if t["name"] == "opendatahub-tests-prepare"
     )
-    return {r["name"] for r in resolve["taskSpec"]["results"]}
+    return {r["name"] for r in prepare["taskSpec"]["results"]}
 
 def _pipeline_doc() -> dict:
     with open(_PIPELINE, encoding="utf-8") as fh:
@@ -148,38 +148,78 @@ class PipelineCatalogConsistencyTest(unittest.TestCase):
         self.assertEqual(
             run_smoke_on_parse,
             [],
-            "RUN_SMOKE_<id> must not be on parse-pipeline-tests (use resolve-component-run-flags)",
+            "RUN_SMOKE_<id> must not be on parse-pipeline-tests (use opendatahub-tests-prepare)",
         )
 
-    def test_every_component_has_run_smoke_result_on_resolve_task(self) -> None:
-        resolve_results = _resolve_task_results()
+    def test_every_component_has_run_smoke_result_on_prepare_task(self) -> None:
+        prepare_results = _prepare_task_results()
         missing = [
             cid for cid in _catalog_ids_requiring_run_smoke_result()
-            if f"RUN_SMOKE_{cid}" not in resolve_results
+            if f"RUN_SMOKE_{cid}" not in prepare_results
         ]
         self.assertEqual(
             missing, [],
-            f"Components missing RUN_SMOKE_<id> in resolve-component-run-flags results: {missing}.",
+            f"Components missing RUN_SMOKE_<id> in opendatahub-tests-prepare results: {missing}.",
         )
 
-    def test_resolve_run_flags_is_standalone_pipeline_task(self) -> None:
-        self.assertIn(
-            "resolve-component-run-flags",
-            self.task_names,
-            "RUN_SMOKE resolve must be a dedicated pipeline task (Tekton result budget)",
+    def test_prepare_runs_flags_refresh_after_plan_export(self) -> None:
+        pipeline = _pipeline_doc()
+        prepare = next(
+            t for t in pipeline["spec"]["tasks"] if t["name"] == "opendatahub-tests-prepare"
+        )
+        task_spec = prepare["taskSpec"]
+        self.assertNotIn(
+            "finally",
+            task_spec,
+            "inline taskSpec must not use finally (Konflux git resolver rejects it)",
+        )
+        step_names = [s.get("name") for s in task_spec.get("steps") or []]
+        self.assertIn("resolve-component-run-flags", step_names)
+        self.assertGreater(
+            step_names.index("resolve-component-run-flags"),
+            step_names.index("record-component-test-plan-export-status"),
+            "flags refresh must run after the plan export status is recorded",
+        )
+        refresh = next(
+            s for s in task_spec["steps"] if s["name"] == "resolve-component-run-flags"
+        )
+        self.assertIn("steps.refresh_component_smoke_flags", str(refresh.get("script") or ""))
+        summary = next(
+            s for s in task_spec["steps"] if s["name"] == "write-konflux-task-summary"
+        )
+        self.assertEqual(
+            summary.get("onError"),
+            "continue",
+            "task summary step must not fail the hard-stop prepare task",
+        )
+        self.assertEqual(
+            step_names.index("write-konflux-task-summary"),
+            step_names.index("resolve-component-run-flags") + 1,
+            "task summary runs after the flags refresh so version_skipped.json is fresh",
         )
 
-    def test_bvt_runs_after_resolve_component_run_flags(self) -> None:
+    def test_prepare_is_failing_gate(self) -> None:
+        pipeline = _pipeline_doc()
+        prepare = next(
+            t for t in pipeline["spec"]["tasks"] if t["name"] == "opendatahub-tests-prepare"
+        )
+        self.assertNotEqual(
+            prepare.get("onError"),
+            "continue",
+            "opendatahub-tests-prepare must hard-stop the pipeline when preparation fails",
+        )
+
+    def test_bvt_runs_after_prepare(self) -> None:
         pipeline = _pipeline_doc()
         bvt = next(t for t in pipeline["spec"]["tasks"] if t["name"] == "bvt-health-checks")
         run_after = bvt.get("runAfter") or []
         self.assertIn(
-            "resolve-component-run-flags",
+            "opendatahub-tests-prepare",
             run_after,
-            "bvt-health-checks must run after resolve-component-run-flags (serial DAG)",
+            "bvt-health-checks must run after opendatahub-tests-prepare (serial DAG)",
         )
 
-    def test_prepare_task_results_fits_tekton_budget_without_run_smoke(self) -> None:
+    def test_prepare_task_results_fits_tekton_budget(self) -> None:
         from steps.tekton_util import (
             _TEKTON_TASK_RESULTS_BUDGET_BYTES,
             tekton_step_termination_payload_size,
@@ -189,14 +229,17 @@ class PipelineCatalogConsistencyTest(unittest.TestCase):
         prepare = next(
             t for t in pipeline["spec"]["tasks"] if t["name"] == "opendatahub-tests-prepare"
         )
-        results = {r["name"]: "placeholder" for r in prepare["taskSpec"]["results"]}
+        results = {
+            r["name"]: ("true" if r["name"].startswith("RUN_SMOKE_") else "placeholder")
+            for r in prepare["taskSpec"]["results"]
+        }
         run_smoke_on_prepare = [
             name for name in results if name.startswith("RUN_SMOKE_")
         ]
-        self.assertEqual(
-            run_smoke_on_prepare,
-            [],
-            "RUN_SMOKE_<id> must not be on opendatahub-tests-prepare (use resolve task)",
+        self.assertGreater(
+            len(run_smoke_on_prepare),
+            0,
+            "RUN_SMOKE_<id> must live on opendatahub-tests-prepare",
         )
         size = tekton_step_termination_payload_size(results)
         self.assertLess(
@@ -206,26 +249,28 @@ class PipelineCatalogConsistencyTest(unittest.TestCase):
             f"{_TEKTON_TASK_RESULTS_BUDGET_BYTES}B Tekton task limit",
         )
 
-    def test_resolve_task_results_fits_tekton_budget(self) -> None:
+    def test_flags_step_fits_tekton_step_budget(self) -> None:
+        from suite.component_smoke_flag_refresh import catalog_ids_with_run_smoke_result
+        from suite.component_catalog import load_components_smoke_catalog
         from steps.tekton_util import (
-            _TEKTON_TASK_RESULTS_BUDGET_BYTES,
+            _TEKTON_STEP_TERMINATION_BUDGET_BYTES,
             tekton_step_termination_payload_size,
         )
 
-        pipeline = _pipeline_doc()
-        resolve = next(
-            t for t in pipeline["spec"]["tasks"] if t["name"] == "resolve-component-run-flags"
-        )
-        results = {r["name"]: "true" for r in resolve["taskSpec"]["results"]}
-        size = tekton_step_termination_payload_size(results)
+        catalog = load_components_smoke_catalog(_CATALOG)
+        flags = {
+            f"RUN_SMOKE_{cid}": "true"
+            for cid in catalog_ids_with_run_smoke_result(catalog.component_ids)
+        }
+        size = tekton_step_termination_payload_size(flags)
         self.assertLess(
             size,
-            _TEKTON_TASK_RESULTS_BUDGET_BYTES,
-            f"resolve-component-run-flags task results payload {size}B exceeds "
-            f"{_TEKTON_TASK_RESULTS_BUDGET_BYTES}B Tekton task limit",
+            _TEKTON_STEP_TERMINATION_BUDGET_BYTES,
+            f"flags finally step payload {size}B exceeds "
+            f"{_TEKTON_STEP_TERMINATION_BUDGET_BYTES}B Tekton step limit",
         )
 
-    def test_resolve_run_smoke_results_match_pipeline_execution_order(self) -> None:
+    def test_prepare_run_smoke_results_match_pipeline_execution_order(self) -> None:
         from suite.component_catalog import load_components_smoke_catalog
 
         catalog = load_components_smoke_catalog(_CATALOG)
@@ -234,18 +279,18 @@ class PipelineCatalogConsistencyTest(unittest.TestCase):
             pipeline,
             catalog_component_ids=catalog.component_ids,
         )
-        resolve = next(
-            t for t in pipeline["spec"]["tasks"] if t["name"] == "resolve-component-run-flags"
+        prepare = next(
+            t for t in pipeline["spec"]["tasks"] if t["name"] == "opendatahub-tests-prepare"
         )
         actual_order = [
             r["name"].removeprefix("RUN_SMOKE_")
-            for r in resolve["taskSpec"]["results"]
+            for r in prepare["taskSpec"]["results"]
             if r["name"].startswith("RUN_SMOKE_")
         ]
         self.assertEqual(
             actual_order,
             list(expected_order),
-            "resolve-component-run-flags RUN_SMOKE_* results must follow test-* DAG order",
+            "opendatahub-tests-prepare RUN_SMOKE_* results must follow test-* DAG order",
         )
 
     def test_no_orphan_smoke_results(self) -> None:

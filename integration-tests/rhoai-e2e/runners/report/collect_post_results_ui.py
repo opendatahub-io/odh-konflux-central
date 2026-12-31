@@ -92,9 +92,7 @@ def main() -> int:
     smoke_gate_path = os.environ.get("SMOKE_GATE_PATH", "").strip()
     tier1_gate_path = os.environ.get("TIER1_GATE_PATH", "").strip()
     fbcf_image_path = os.environ.get("FBCF_IMAGE_PATH", "").strip()
-    fbcf_fallback = os.environ.get("RHOAI_FBC_NAME", "").strip() or os.environ.get(
-        "FBCF_COMPONENT_NAME", ""
-    ).strip()
+    fbcf_fallback = os.environ.get("RHOAI_FBC_NAME", "").strip()
 
     ann, _labels = build_runtime_metadata(
         pipeline_run=pr_name,

@@ -63,7 +63,7 @@ def main() -> int:
 
     prj = get_pipelinerun_json(pr_name, ns)
     tests_csv = os.environ.get("TEST_GATES", "").strip() or pipelinerun_param_value(
-        prj, "TEST_GATES", pipelinerun_param_value(prj, "TESTS", "")
+        prj, "TEST_GATES", ""
     )
     aggregate_status = (
         os.environ.get("PIPELINE_TASK_STATUS", "").strip()

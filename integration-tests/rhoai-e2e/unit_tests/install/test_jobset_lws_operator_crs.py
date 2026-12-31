@@ -78,6 +78,9 @@ class FinalizeProductHardFailTest(unittest.TestCase):
                     return_value=False,
                 ):
                     with patch(
+                        "install.dependency_operators._loki_verify_doomed",
+                        return_value=False,
+                    ), patch(
                         "install.dependency_operators._run_odh_gitops_make",
                         return_value=2,
                     ):

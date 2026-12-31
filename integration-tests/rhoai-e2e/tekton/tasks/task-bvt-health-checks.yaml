@@ -50,7 +50,7 @@ spec:
         - input: "$(params.PRODUCT)"
           operator: notin
           values: ["rhoai", "odh"]
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       env:
         - name: BVT_ARTIFACTS_DIR
           value: $(workspaces.tests-shared.path)/tests-payload/results
@@ -133,7 +133,7 @@ spec:
     - name: summarize-test-results
       displayName: Summarize BVT results
       onError: continue
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       env:
         - name: ARTIFACT_BROWSER_BASE
           value: $(params.ARTIFACT_BROWSER_URL)
@@ -161,7 +161,7 @@ spec:
     - name: write-konflux-task-summary
       displayName: Write Konflux task summary
       onError: continue
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       env:
         - {name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path)}
         - name: PIPELINE_TASK
@@ -177,14 +177,12 @@ spec:
 
     - name: check-test-output-gate
       displayName: Enforce BVT gate
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       env:
         - name: TEST_OUTPUT_PATH
           value: $(results.TEST_OUTPUT.path)
         - name: GATE_LABEL
           value: BVT
-        - name: GATE_STRICT
-          value: "false"
         - name: ALLOW_ALL_SKIPPED_NOTE_PREFIX
           value: "bvt:"
         - name: SCRIPTS_REPO_ROOT

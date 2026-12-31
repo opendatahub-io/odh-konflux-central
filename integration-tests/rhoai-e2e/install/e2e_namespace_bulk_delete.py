@@ -10,8 +10,9 @@ from install.dsc_install import oc_run
 from install.dependency_operators import unblock_terminating_namespace
 
 
-def list_cluster_namespace_names() -> list[str]:
-    listed = oc_run(
+def list_cluster_namespace_names(*, oc=None) -> list[str]:
+    run = oc or oc_run
+    listed = run(
         ["get", "namespace", "-o", "json"],
         check=False,
         capture_output=True,

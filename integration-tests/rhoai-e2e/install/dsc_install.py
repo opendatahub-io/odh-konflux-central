@@ -180,6 +180,38 @@ def fail(message: str = "") -> NoReturn:
     sys.exit(1)
 
 
+def _raise_timeout(message: str) -> None:
+    raise TimeoutError(message)
+
+
+def oc_run_nonfatal(
+    args: list[str],
+    *,
+    check: bool = False,
+    capture_output: bool = True,
+    text: bool = True,
+    stdin_text: str | None = None,
+    timeout: float | None = 180,
+) -> subprocess.CompletedProcess[str]:
+    """Best-effort variant of :func:`oc_run`; a timeout raises ``TimeoutError``.
+
+    ``oc_run`` maps timeouts to ``fail()`` (``sys.exit(1)``), which ``except
+    Exception`` handlers cannot catch - a best-effort pre-cleanup step would
+    then prevent the main cleanup from running. ``TimeoutError`` is a regular
+    ``Exception``, so timeout failures reach warning handlers. Other failure
+    modes keep their existing behavior.
+    """
+    return run_oc(
+        args,
+        check=check,
+        capture_output=capture_output,
+        text=text,
+        stdin_text=stdin_text,
+        timeout=timeout,
+        on_timeout=_raise_timeout,
+    )
+
+
 def oc_run(
     args: list[str],
     *,
@@ -1132,6 +1164,51 @@ def _patch_dsc_aigateway_maas_state(state: str) -> bool:
     return r.returncode == 0
 
 
+def _dsc_maas_state_removed() -> bool:
+    r = oc_run(
+        [
+            "get",
+            "datasciencecluster",
+            "default-dsc",
+            "-o",
+            "jsonpath={.spec.components.aigateway.modelsAsAService.managementState}",
+        ],
+        check=False,
+        capture_output=True,
+        timeout=30,
+    )
+    return (r.stdout or "").strip().lower() == "removed"
+
+
+def _restore_dsc_aigateway_maas_managed(*, attempts: int = 3, delay_sec: int = 5) -> bool:
+    """Restore DSC (and AIGateway) modelsAsAService to Managed, retried until both succeed.
+
+    A cycle that patches DSC to Removed must not leave it there when the restore
+    patch flakes; retry independently of the nudge budget and verify the end state.
+    """
+    for attempt in range(1, attempts + 1):
+        dsc_ok = _patch_dsc_aigateway_maas_state("Managed")
+        gw_ok = _patch_aigateway_models_as_a_service_state("Managed")
+        if dsc_ok and gw_ok:
+            print("✓ Patched DSC+AIGateway modelsAsAService back to Managed", flush=True)
+            return True
+        print(
+            f"WARN: restore pass {attempt}/{attempts} incomplete "
+            f"(DSC Managed={'ok' if dsc_ok else 'FAILED'}, "
+            f"AIGateway Managed={'ok' if gw_ok else 'FAILED'})",
+            flush=True,
+        )
+        if attempt < attempts:
+            time.sleep(delay_sec)
+    print(
+        "ERROR: could not restore DSC modelsAsAService to Managed; "
+        "patch datasciencecluster/default-dsc components.aigateway.modelsAsAService.managementState=Managed manually",
+        file=sys.stderr,
+        flush=True,
+    )
+    return False
+
+
 def _cycle_aigateway_models_as_a_service_state() -> None:
     """Bump DSC + AIGateway generation when DeploymentsAvailable is stale without maas-api."""
     print(
@@ -1145,14 +1222,8 @@ def _cycle_aigateway_models_as_a_service_state() -> None:
             f"WARN: could not patch AIGateway/{_AIGATEWAY_CR} modelsAsAService=Removed",
             flush=True,
         )
-        return
     time.sleep(20)
-    _patch_dsc_aigateway_maas_state("Managed")
-    if _patch_aigateway_models_as_a_service_state("Managed"):
-        print(
-            "✓ Patched DSC+AIGateway modelsAsAService back to Managed",
-            flush=True,
-        )
+    _restore_dsc_aigateway_maas_managed()
 
 
 def _nudge_maas_api_after_aigateway_deployments(*, cycle_spec: bool = False) -> None:
@@ -1161,8 +1232,14 @@ def _nudge_maas_api_after_aigateway_deployments(*, cycle_spec: bool = False) -> 
       ensure_maas_controller_openshift_ingress_hpa_rbac
 
     ensure_maas_controller_openshift_ingress_hpa_rbac()
+    if _dsc_maas_state_removed():
+        print(
+            "NOTE: DSC modelsAsAService is Removed from an earlier cycle; restoring Managed ...",
+            flush=True,
+        )
+        _restore_dsc_aigateway_maas_managed()
     print(
-        f"NOTE: AIGateway/{_AIGATEWAY_CR} DeploymentsAvailable but maas-api missing; "
+        f"NOTE: AIGateway/{_AIGATEWAY_CR} DeploymentsAvailable but maas-api not ready; "
         "nudging operator reconcile",
         flush=True,
     )
@@ -1201,10 +1278,34 @@ def _nudge_maas_api_after_aigateway_deployments(*, cycle_spec: bool = False) -> 
         )
 
 
+def _maas_db_secret_missing_message() -> str:
+    """DSC MaaS condition message when it reports the maas-db-config secret missing."""
+    for condition in ("ModelsAsAServiceReady", "ModelsAsServiceReady"):
+        r = oc_run(
+            [
+                "get",
+                "datasciencecluster",
+                "default-dsc",
+                "-o",
+                f'jsonpath={{.status.conditions[?(@.type=="{condition}")].message}}',
+            ],
+            check=False,
+            capture_output=True,
+            timeout=30,
+        )
+        message = (r.stdout or "").strip()
+        if "maas-db-config" in message and "not found" in message:
+            return message
+    return ""
+
+
 def _wait_aigateway_models_as_a_service_reconciled(*, timeout_sec: int) -> None:
     deadline = time.time() + timeout_sec
     last_nudge = 0.0
     nudge_count = 0
+    missing_db_strikes = 0
+    nudge_interval = int(os.environ.get("MAAS_NUDGE_INTERVAL_SEC", "60"))
+    nudge_max = int(os.environ.get("MAAS_NUDGE_MAX", "5"))
     while time.time() < deadline:
         if _maas_api_deployment_ready():
             print(
@@ -1240,20 +1341,39 @@ def _wait_aigateway_models_as_a_service_reconciled(*, timeout_sec: int) -> None:
         generation = parts[0] if parts else ""
         observed = parts[1] if len(parts) > 1 else ""
         dep_status = (dep_r.stdout or "").strip()
+        missing_db = _maas_db_secret_missing_message()
+        if missing_db:
+            missing_db_strikes += 1
+            if missing_db_strikes >= 3:
+                raise RuntimeError(
+                    f"AIGateway/{_AIGATEWAY_CR} modelsAsAService blocked: DSC reports "
+                    f"{missing_db[:200]} (deterministic - not waiting out the {timeout_sec}s "
+                    "timeout; create the maas-db-config secret in the reported namespace)"
+                )
+        else:
+            missing_db_strikes = 0
         if (
             generation
             and observed
             and generation == observed
             and dep_status == "True"
-            and not _maas_api_deployment_exists()
+            and not _maas_api_deployment_ready()
         ):
             now = time.time()
-            if now - last_nudge >= 60:
-                last_nudge = now
-                nudge_count += 1
-                _nudge_maas_api_after_aigateway_deployments(
-                    cycle_spec=(nudge_count % 3 == 0)
-                )
+            if now - last_nudge >= nudge_interval:
+                if nudge_count < nudge_max:
+                    last_nudge = now
+                    nudge_count += 1
+                    _nudge_maas_api_after_aigateway_deployments(
+                        cycle_spec=(nudge_count % 3 == 0)
+                    )
+                elif nudge_count == nudge_max:
+                    nudge_count += 1
+                    print(
+                        f"NOTE: reached {nudge_max} operator nudges without maas-api ready; "
+                        "leaving the operator to settle (override with MAAS_NUDGE_MAX)",
+                        flush=True,
+                    )
         if int(time.time()) % 60 < 12:
             print(
                 f"Waiting for AIGateway/{_AIGATEWAY_CR} modelsAsAService reconcile "

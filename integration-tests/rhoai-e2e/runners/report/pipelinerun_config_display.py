@@ -32,7 +32,6 @@ _PARAM_LABELS: tuple[tuple[str, str], ...] = (
     ("FAIL_FAST_DISABLED_COMPONENT", "Fail fast disabled components"),
     ("FBC_STRUCTURAL", "FBC structural tests"),
     ("TEST_GATES", "Test gates"),
-    ("TESTS", "Tests"),
     ("SLACK_CHANNEL_ID", "Slack channel"),
 )
 
@@ -116,10 +115,7 @@ def _components_value(params: dict[str, str]) -> str:
 
 
 def _test_gates_value(params: dict[str, str]) -> str:
-    gates = (params.get("TEST_GATES") or "").strip()
-    if gates:
-        return gates
-    return (params.get("TESTS") or "").strip()
+    return (params.get("TEST_GATES") or "").strip()
 
 
 def _format_timestamp_utc(ts: str) -> str:
@@ -291,11 +287,11 @@ def format_pipelinerun_config_lines(
     if channel:
         lines.append(f"  Update channel: {channel}")
 
-    fbc_name = (params.get("RHOAI_FBC_NAME") or params.get("FBCF_COMPONENT_NAME") or "").strip()
+    fbc_name = (params.get("RHOAI_FBC_NAME") or "").strip()
     if fbc_name:
         lines.append(f"  RHOAI FBC component: {fbc_name}")
 
-    fbc_image = (params.get("RHOAI_FBC_IMAGE") or params.get("FBCF_IMAGE_DISPLAY") or "").strip()
+    fbc_image = (params.get("RHOAI_FBC_IMAGE") or "").strip()
     if fbc_image:
         lines.append(f"  RHOAI FBC catalog image: {fbc_image}")
 
@@ -330,15 +326,11 @@ def format_pipelinerun_config_lines(
         "UPDATE_CHANNEL",
         "RHOAI_FBC_NAME",
         "RHOAI_FBC_IMAGE",
-        "FBCF_COMPONENT_NAME",
-        "FBCF_IMAGE_DISPLAY",
-        "UPDATE_CHANNEL_DISPLAY",
         "COMPONENTS",
         "COMPONENT_TEST_TIMEOUT",
         "TEST_TAGS",
         "OLMINSTALL_TESTS_VERSION_OVERRIDE",
         "TEST_GATES",
-        "TESTS",
     }
     for name, label in _PARAM_LABELS:
         if name in shown:

@@ -1111,6 +1111,9 @@ class RunnerTriggerMixin:
         force_cluster = bool(getattr(self.args, "force_cluster_run", False))
         if force_cluster:
             pr_params.append({"name": "FORCE_CLUSTER_RUN", "value": "true"})
+        if bool(getattr(self.args, "stop_cluster_post_build", False)):
+            pr_params = [p for p in pr_params if p.get("name") != "STOP_CLUSTER_POST_BUILD"]
+            pr_params.append({"name": "STOP_CLUSTER_POST_BUILD", "value": "true"})
 
         labels: dict[str, str] = {"appstudio.openshift.io/application": self.args.app}
         labels.update(self.build_rhoai_e2e_trigger_labels())

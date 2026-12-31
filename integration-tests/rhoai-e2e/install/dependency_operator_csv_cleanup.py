@@ -116,7 +116,13 @@ def _delete_dependency_subscriptions(prefixes: tuple[str, ...]) -> int:
 
 def _list_dependency_csvs_by_namespace(prefixes: tuple[str, ...]) -> dict[str, list[str]]:
     listed = oc_run(
-        ["get", "csv", "-A", "-o", "json"],
+        [
+            "get",
+            "csv",
+            "-A",
+            "-o",
+            'jsonpath={range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\\n"}{end}',
+        ],
         check=False,
         capture_output=True,
         timeout=180,
@@ -124,20 +130,13 @@ def _list_dependency_csvs_by_namespace(prefixes: tuple[str, ...]) -> dict[str, l
     if listed.returncode != 0:
         err = (listed.stderr or listed.stdout or "").strip()
         raise RuntimeError(f"Could not list CSVs for dependency cleanup: {err or 'unknown error'}")
-    try:
-        doc = json.loads(listed.stdout or "{}")
-    except json.JSONDecodeError as exc:
-        raise RuntimeError(f"Could not parse CSV list JSON: {exc}") from exc
 
     by_namespace: dict[str, list[str]] = {}
-    for item in doc.get("items") or []:
-        if not isinstance(item, dict):
+    for line in (listed.stdout or "").splitlines():
+        parts = line.split()
+        if len(parts) != 2:
             continue
-        meta = item.get("metadata") or {}
-        namespace = str(meta.get("namespace") or "").strip()
-        name = str(meta.get("name") or "").strip()
-        if not namespace or not name:
-            continue
+        namespace, name = parts
         if not _matches_dependency_csv_prefix(name, prefixes):
             continue
         by_namespace.setdefault(namespace, []).append(name)

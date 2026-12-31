@@ -6,6 +6,7 @@ import json
 import os
 import ssl
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -467,6 +468,56 @@ def vault_login_and_read_shift_left(
     )
 
 
+def load_ocm_api_token(
+    *,
+    auth_dir: Path = VAULT_AUTH_MOUNT,
+    environ: Mapping[str, str] | None = None,
+    urlopen: UrlOpen | None = None,
+) -> str:
+    """OCM API token for node-pool remediation (ROSA HCP replica nudge).
+
+    Order: ROSA_HCP_OCM_TOKEN env, then the ocm-api-token field of the
+    apps/data/rhods-ci/openshift KV (same path Jenkins uses). Returns "" when
+    unavailable so callers can degrade gracefully.
+    """
+    env: Mapping[str, str] = os.environ if environ is None else environ
+    existing = (env.get("ROSA_HCP_OCM_TOKEN") or "").strip()
+    if existing:
+        return existing
+    if not auth_dir.is_dir():
+        print(
+            f"WARN: Vault AppRole mount missing at {auth_dir}; OCM pool nudge unavailable",
+            flush=True,
+        )
+        return ""
+    addr = _read_auth_file(auth_dir, "VAULT_ADDR")
+    role_id = _read_auth_file(auth_dir, "role_id")
+    secret_id = _read_auth_file(auth_dir, "secret_id")
+    ca_path = auth_dir / "ca.crt"
+    kv_path = (env.get("ROSA_HCP_OCM_VAULT_KV_PATH") or OPENSHIFT_KV_PATH).strip()
+    try:
+        data = vault_login_and_read_kv_data(
+            vault_addr=addr,
+            role_id=role_id,
+            secret_id=secret_id,
+            ca_path=ca_path,
+            kv_path=kv_path,
+            urlopen=urlopen,
+        )
+    except AppError as exc:
+        print(f"WARN: could not load OCM token from {kv_path}: {exc}", flush=True)
+        return ""
+    for key in ("ocm-api-token", "ocm_api_token", "OCM_API_TOKEN", "ocmApiToken"):
+        token = (data.get(key) or "").strip()
+        if token:
+            return token
+    print(
+        f"WARN: Vault KV {kv_path} loaded but no ocm-api-token field (keys={sorted(data)[:24]})",
+        flush=True,
+    )
+    return ""
+
+
 def _aws_credentials_from_mapping(values: Mapping[str, str]) -> dict[str, str]:
     flat = dict(values)
     for blob_key in ("envFileCommon", "envFile-for-rhelaiteam", "envFile", "envFileOpenShift"):
@@ -497,6 +548,66 @@ def _aws_credentials_from_mapping(values: Mapping[str, str]) -> dict[str, str]:
         if val:
             out[canonical] = val
     return out
+
+
+def load_ocm_access_token(
+    *,
+    auth_dir: Path = VAULT_AUTH_MOUNT,
+    environ: Mapping[str, str] | None = None,
+    urlopen: UrlOpen | None = None,
+) -> str:
+    """OCM API access token for node-pool remediation calls.
+
+    The Vault ``apps/rhods-ci/openshift`` KV holds an **offline refresh token**
+    (``ocm-api-token``), the same credential Jenkins uses via
+    ``vault kv get -field=ocm-api-token apps/rhods-ci/openshift`` followed by
+    ``ocm login --token`` (see Jenkins vars/ocmLogin.groovy). The OCM API does
+    not accept it as a Bearer credential; it must first be exchanged at the
+    SSO token endpoint. This function performs that exchange and returns the
+    access token.
+
+    Order: ``ROSA_HCP_OCM_TOKEN`` env (used as-is), then the Vault KV exchange.
+    Returns "" when unavailable or the exchange fails (e.g. the stored refresh
+    token is stale - same failure Jenkins hits on rebuilds, fixed by refreshing
+    the Vault secret).
+    """
+    env: Mapping[str, str] = os.environ if environ is None else environ
+    existing = (env.get("ROSA_HCP_OCM_TOKEN") or "").strip()
+    if existing:
+        return existing
+    offline = load_ocm_api_token(auth_dir=auth_dir, environ=env, urlopen=urlopen)
+    if not offline:
+        return ""
+    token_url = (
+        env.get("ROSA_HCP_OCM_TOKEN_URL")
+        or "https://sso.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token"
+    ).strip()
+    client_id = (env.get("ROSA_HCP_OCM_CLIENT_ID") or "cloud-services").strip()
+    try:
+        opener = urlopen or urllib.request.urlopen
+        body = urllib.parse.urlencode(
+            {
+                "grant_type": "refresh_token",
+                "client_id": client_id,
+                "refresh_token": offline,
+                "scope": "openid",
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            token_url,
+            data=body,
+            headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+        )
+        with opener(req, timeout=30) as resp:  # type: ignore[arg-type, misc]
+            payload = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:
+        print(
+            f"WARN: OCM offline-token exchange failed ({exc.__class__.__name__}); "
+            "the stored ocm-api-token may be stale - refresh it in Vault like the Jenkins rebuild flow",
+            flush=True,
+        )
+        return ""
+    return str(payload.get("access_token") or "").strip()
 
 
 def load_hcp_install_aws_credentials(

@@ -337,8 +337,9 @@ def authorino_deferred_to_component_prep() -> bool:
     )
 
 
-def _namespace_phase(name: str) -> str:
-    r = oc_run(
+def _namespace_phase(name: str, *, oc=None) -> str:
+    run = oc or oc_run
+    r = run(
         ["get", "namespace", name, "-o", "jsonpath={.status.phase}"],
         check=False,
         capture_output=True,
@@ -404,26 +405,27 @@ def _force_delete_terminating_namespace_resources(name: str) -> None:
             )
 
 
-def unblock_terminating_namespace(name: str) -> None:
+def unblock_terminating_namespace(name: str, *, oc=None) -> None:
     """Clear finalizers on namespaces stuck Terminating (blocks setup-dependencies KEDA apply)."""
-    if _namespace_phase(name) != "Terminating":
+    run = oc or oc_run
+    if _namespace_phase(name, oc=oc) != "Terminating":
         return
     print(
         f"Namespace {name} is stuck Terminating - clearing spec.finalizers so dependency apply can proceed...",
         flush=True,
     )
-    patch = oc_run(
+    patch = run(
         ["patch", "namespace", name, "--type=merge", "-p", '{"spec":{"finalizers":[]}}'],
         check=False,
         capture_output=True,
         timeout=60,
     )
-    if _namespace_phase(name) != "Terminating":
+    if _namespace_phase(name, oc=oc) != "Terminating":
         return
     _force_delete_terminating_namespace_resources(name)
-    if _namespace_phase(name) != "Terminating":
+    if _namespace_phase(name, oc=oc) != "Terminating":
         return
-    get = oc_run(["get", "namespace", name, "-o", "json"], check=False, capture_output=True, timeout=30)
+    get = run(["get", "namespace", name, "-o", "json"], check=False, capture_output=True, timeout=30)
     if get.returncode != 0:
         return
     try:
@@ -431,25 +433,25 @@ def unblock_terminating_namespace(name: str) -> None:
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Could not parse namespace {name} JSON: {exc}") from exc
     body.setdefault("spec", {})["finalizers"] = []
-    finalize = oc_run(
+    finalize = run(
         ["replace", "--raw", f"/api/v1/namespaces/{name}/finalize", "-f", "-"],
         stdin_text=json.dumps(body),
         check=False,
         capture_output=True,
         timeout=60,
     )
-    if _namespace_phase(name) != "Terminating":
+    if _namespace_phase(name, oc=oc) != "Terminating":
         return
     _force_delete_terminating_namespace_resources(name)
-    if _namespace_phase(name) != "Terminating":
+    if _namespace_phase(name, oc=oc) != "Terminating":
         return
-    wait = oc_run(
+    wait = run(
         ["wait", "--for=delete", f"namespace/{name}", "--timeout=60s"],
         check=False,
         capture_output=True,
         timeout=75,
     )
-    if wait.returncode != 0 and _namespace_phase(name) == "Terminating":
+    if wait.returncode != 0 and _namespace_phase(name, oc=oc) == "Terminating":
         err = (finalize.stderr or finalize.stdout or patch.stderr or patch.stdout or "").strip()
         raise RuntimeError(f"Could not unblock Terminating namespace {name}: {err or 'unknown error'}")
 
@@ -667,6 +669,55 @@ def _reconcile_rhcl_after_gitops_with_warning(olm_dir: Path) -> bool:
     return False
 
 
+def _loki_verify_doomed() -> bool:
+    """True when the gitops loki-operator verify deterministically cannot pass.
+
+    odh-gitops ``apply-and-verify-dependencies`` waits for CSV loki-operator.v6.5.5 in
+    openshift-operators-redhat to reach Succeeded. On OCP 5.0 it never does (no CSV ever
+    appears), and the first pass already burns its full 300s timeout. A retry of the identical
+    make target reproduces the same wait, so detect the condition and skip it.
+
+    Only a successful CSV listing with no loki-operator CSV at all skips the retry; failed
+    reads and present (e.g. in-progress/failed) CSVs keep the retry enabled.
+    """
+    sub = oc_run(
+        ["get", "subscription", "loki-operator", "-n", "openshift-operators-redhat"],
+        check=False,
+        capture_output=True,
+        timeout=30,
+    )
+    if sub.returncode != 0:
+        return False
+    csv = oc_run(
+        [
+            "get",
+            "csv",
+            "-n",
+            "openshift-operators-redhat",
+            "-o",
+            'jsonpath={range .items[*]}{.metadata.name}{" "}{.status.phase}{"\\n"}{end}',
+        ],
+        check=False,
+        capture_output=True,
+        timeout=30,
+    )
+    if csv.returncode != 0:
+        # Failed read: no evidence the retry cannot succeed - keep recovery.
+        return False
+    rows = [
+        line.split()
+        for line in (csv.stdout or "").splitlines()
+        if len(line.split()) == 2 and line.split()[0].lower().startswith("loki-operator.")
+    ]
+    if rows:
+        # CSV present (Installing/Failed/...): the verify may still converge - keep recovery.
+        return False
+    # Successful listing with subscription present and no loki-operator CSV at all:
+    # the deterministic OCP 5.0 / ROSA HCP condition (CSV never appears; the first pass
+    # already burned its full timeout). Only this case skips the retry.
+    return True
+
+
 def finalize_dependency_operators_after_setup_script(olm_dir: Path, setup_rc: int) -> int:
     """Retry odh-gitops / Authorino CR apply when setup-dependencies.sh did not finish cleanly.
 
@@ -678,11 +729,20 @@ def finalize_dependency_operators_after_setup_script(olm_dir: Path, setup_rc: in
     rc = setup_rc
     if rc != 0:
         had_warnings = _reconcile_rhcl_after_gitops_with_warning(olm_dir) or had_warnings
-        print(
-            f"WARN: setup-dependencies.sh exited {rc}; retrying odh-gitops apply-and-verify-dependencies...",
-            flush=True,
-        )
-        rc = _run_odh_gitops_make(olm_dir, "apply-and-verify-dependencies")
+        if _loki_verify_doomed():
+            print(
+                "WARN: skipping apply-and-verify-dependencies retry - loki-operator verify "
+                "already waited its full timeout and the CSV is not Succeeded; "
+                "retrying would reproduce the same failure",
+                flush=True,
+            )
+            had_warnings = True
+        else:
+            print(
+                f"WARN: setup-dependencies.sh exited {rc}; retrying odh-gitops apply-and-verify-dependencies...",
+                flush=True,
+            )
+            rc = _run_odh_gitops_make(olm_dir, "apply-and-verify-dependencies")
         had_warnings = _reconcile_rhcl_after_gitops_with_warning(olm_dir) or had_warnings
 
     if rc != 0 and not _authorino_crd_available():

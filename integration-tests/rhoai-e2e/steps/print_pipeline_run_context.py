@@ -52,7 +52,7 @@ def main() -> int:
     fbc_component = os.environ.get("RHOAI_FBC_NAME", os.environ.get("COMPONENT_NAME", "")).strip()
     cluster_source = os.environ.get("CLUSTER_SOURCE", "").strip()
     product = os.environ.get("PRODUCT", "").strip()
-    test_gates = os.environ.get("TEST_GATES", os.environ.get("TESTS", "")).strip()
+    test_gates = os.environ.get("TEST_GATES", "").strip()
 
     prj = _load_pipelinerun_json(pr_name, pr_ns)
     ctx = context_from_pipelinerun_json(

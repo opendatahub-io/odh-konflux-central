@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
+
 from suite.constants import DEFAULT_APP, DEFAULT_NAMESPACE
 import unittest
 from unittest import mock
@@ -39,3 +42,32 @@ class AssertExternalClusterIdleStepTest(unittest.TestCase):
                 with mock.patch.object(step, "pipeline_run_name_from_env", return_value="pr-self"):
                     with mock.patch.object(step, "wait_for_external_cluster_idle"):
                         self.assertEqual(step.main(), 0)
+
+    def test_marker_written_on_acquire(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {
+                "CLUSTER_SOURCE": "rhoai-e2e-kubeconfig-rh-nightly-pm",
+                "PIPELINE_RUN_NAME": "pr-self",
+                "TESTS_SHARED": tmp,
+            }
+            with mock.patch.dict("os.environ", env, clear=False):
+                with mock.patch.object(step, "namespace_from_env", return_value=DEFAULT_NAMESPACE):
+                    with mock.patch.object(step, "pipeline_run_name_from_env", return_value="pr-self"):
+                        with mock.patch.object(step, "wait_for_external_cluster_idle"):
+                            self.assertEqual(step.main(), 0)
+            self.assertTrue(os.path.isfile(os.path.join(tmp, ".rhoai-e2e-cluster-acquired")))
+
+    def test_marker_not_written_when_forced(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {
+                "CLUSTER_SOURCE": "rhoai-e2e-kubeconfig-rh-nightly-pm",
+                "PIPELINE_RUN_NAME": "pr-self",
+                "TESTS_SHARED": tmp,
+                "FORCE_CLUSTER_RUN": "true",
+            }
+            with mock.patch.dict("os.environ", env, clear=False):
+                with mock.patch.object(step, "namespace_from_env", return_value=DEFAULT_NAMESPACE):
+                    with mock.patch.object(step, "pipeline_run_name_from_env", return_value="pr-self"):
+                        with mock.patch.object(step, "wait_for_external_cluster_idle"):
+                            self.assertEqual(step.main(), 0)
+            self.assertFalse(os.path.isfile(os.path.join(tmp, ".rhoai-e2e-cluster-acquired")))

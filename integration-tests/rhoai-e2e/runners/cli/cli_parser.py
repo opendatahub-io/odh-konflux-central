@@ -308,6 +308,16 @@ def _add_external_group(parser: CliArgumentParser) -> None:
             "parallel rhoai-e2e runs on the same physical cluster (EPHC unchanged)."
         ),
     )
+    external.add_argument(
+        "--stop-cluster-post-build",
+        action="store_true",
+        help=(
+            "After the run, stop the external ROSA HCP cluster's worker EC2 instances "
+            "(STOP_CLUSTER_POST_BUILD=true on the PipelineRun). Opt-in; without this flag the "
+            "cluster stays running. Resume of a stopped cluster is always attempted "
+            "automatically in external-cluster-ready. EPHC unchanged."
+        ),
+    )
 
 
 def _add_konflux_group(parser: CliArgumentParser) -> None:
@@ -459,11 +469,6 @@ def _add_konflux_group(parser: CliArgumentParser) -> None:
         "--sync-fbc-dry-run",
         action="store_true",
         help="With --sync-fbc-e2e-snapshots: print decisions without oc create.",
-    )
-    konflux.add_argument(
-        "--local-its",
-        action="store_true",
-        help="With --run-its NAME: use the in-tree rhoai-e2e ITS manifest on this branch.",
     )
     konflux.add_argument(
         "--konflux-ui",
