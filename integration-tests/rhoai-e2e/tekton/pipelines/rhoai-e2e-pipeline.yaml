@@ -88,6 +88,23 @@ spec:
       type: string
       default: "false"
 
+    - name: ROSA_HCP_AWS_REGION
+      description: |
+        Region for external ROSA HCP EC2 queries (describe/stop/terminate) in the
+        start-rosa-hcp-cluster step and the finally stop task. Default "" means
+        us-west-2. Set for clusters in other regions.
+      type: string
+      default: ""
+
+    - name: STOP_CLUSTER_POST_BUILD
+      description: |
+        When "true" and CLUSTER_SOURCE is an external (non-EPHC) ROSA HCP cluster, stop the
+        worker EC2 instances in a finally task after the run (EC2-level hibernate; OCM/rosa
+        hibernation is unsupported on HCP). Default "false" leaves the cluster running.
+        Resume of a stopped cluster is always attempted automatically in external-cluster-ready.
+      type: string
+      default: "false"
+
     - name: HYPERSHIFT_INSTANCE_TYPE
       description: AWS instance type for ephemeral HyperShift workers (COMPUTE_NODE_TYPE)
       type: string
@@ -528,7 +545,7 @@ spec:
         steps:
           - name: clone-scripts-repo
             displayName: Clone scripts repository
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: REPO_URL
                 value: $(params.SCRIPTS_REPO_URL)
@@ -569,7 +586,7 @@ spec:
 
           - name: print-run-context
             displayName: Print trigger / FBC context
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: PIPELINE_RUN_NAME
                 value: $(context.pipelineRun.name)
@@ -610,7 +627,7 @@ spec:
 
           - name: eval-tests-from-config
             displayName: Resolve test gates
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: TEST_GATES
                 value: $(params.TEST_GATES)
@@ -673,7 +690,7 @@ spec:
 
           - name: emit-parse-artifacts
             displayName: Emit parse task results
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: REPO_ROOT
                 value: $(workspaces.tests-shared.path)/scripts-repo
@@ -782,7 +799,7 @@ spec:
               - input: "$(params.PRODUCT)"
                 operator: notin
                 values: ["rhoai", "odh"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: FBCF_IMAGE_PATH
                 value: $(results.FBCF_IMAGE.path)
@@ -800,7 +817,7 @@ spec:
               - input: "$(params.PRODUCT)"
                 operator: in
                 values: ["rhoai", "odh"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: SNAPSHOT
                 value: $(params.SNAPSHOT)
@@ -824,7 +841,7 @@ spec:
               - input: "$(params.PRODUCT)"
                 operator: in
                 values: ["rhoai", "odh"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: PRODUCT
                 value: $(params.PRODUCT)
@@ -844,7 +861,7 @@ spec:
               - input: "$(params.PRODUCT)"
                 operator: in
                 values: ["rhoai", "odh"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
               - name: PIPELINE_TASK
@@ -998,7 +1015,7 @@ spec:
             description: Pass/fail summary for Konflux task Results panel
         steps:
           - name: resolve-releases
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: OVERRIDE
                 value: $(params.OCP_VERSION_PREFIX)
@@ -1021,7 +1038,7 @@ spec:
               os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
               os.execvp(sys.executable, [sys.executable, "-m", "steps.resolve_oci_releases"])
           - name: write-konflux-task-summary
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
               - name: PIPELINE_TASK
@@ -1159,7 +1176,7 @@ spec:
               secretName: $(params.CLUSTER_CREDENTIALS_SECRET_REF)
         steps:
           - name: sync-kubeconfig-to-tests-shared
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             volumeMounts:
               - name: cluster-credentials
                 mountPath: /var/run/secrets/cluster
@@ -1196,7 +1213,7 @@ spec:
               echo "Ephemeral kubeconfig staged in tests-shared (claim ${CLUSTER_CLAIM_NAME} OCP ${OCP_MINOR} channel ${OCP_CHANNEL})"
 
           - name: write-konflux-task-summary
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
               - name: PIPELINE_TASK
@@ -1339,7 +1356,7 @@ spec:
               value: "1"
         steps:
           - name: assert-external-cluster-idle
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: CLUSTER_SOURCE
                 value: $(params.CLUSTER_SOURCE)
@@ -1351,6 +1368,8 @@ spec:
                 value: $(params.CLUSTER_IDLE_WAIT_SEC)
               - name: CLUSTER_IDLE_POLL_SEC
                 value: $(params.CLUSTER_IDLE_POLL_SEC)
+              - name: TESTS_SHARED
+                value: $(workspaces.tests-shared.path)
               - name: SCRIPTS_REPO_ROOT
                 value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
             script: |
@@ -1359,8 +1378,34 @@ spec:
 
               os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
               os.execvp(sys.executable, [sys.executable, "-m", "install.assert_external_cluster_idle"])
+          - name: start-rosa-hcp-cluster
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            volumeMounts:
+              - name: kubeconfig-bootstrap
+                mountPath: /credentials/bootstrap
+                readOnly: true
+              - name: vault-approle
+                mountPath: /vault-approle
+                readOnly: true
+            env:
+              - name: CLUSTER_SOURCE
+                value: $(params.CLUSTER_SOURCE)
+              - name: KUBECONFIG_BOOTSTRAP
+                value: /credentials/bootstrap/kubeconfig
+              - name: ROSA_HCP_AWS_REGION
+                value: $(params.ROSA_HCP_AWS_REGION)
+              - name: TESTS_SHARED
+                value: $(workspaces.tests-shared.path)
+              - name: SCRIPTS_REPO_ROOT
+                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
+            script: |
+              #!/usr/bin/env python3
+              import os, sys
+
+              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
+              os.execvp(sys.executable, [sys.executable, "-m", "install.rosa_hcp_lifecycle", "start"])
           - name: refresh-external-kubeconfig
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             volumeMounts:
               - name: kubeconfig-bootstrap
                 mountPath: /credentials/bootstrap
@@ -1388,7 +1433,7 @@ spec:
               os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
               os.execvp(sys.executable, [sys.executable, "-m", "install.refresh_external_kubeconfig"])
           - name: verify-external-login
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             volumeMounts:
               - name: credentials-work
                 mountPath: /credentials
@@ -1404,7 +1449,7 @@ spec:
               fi
               echo "External cluster login OK: ${who}"
           - name: resolve-cluster-ocp
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             volumeMounts:
               - name: credentials-work
                 mountPath: /credentials
@@ -1425,7 +1470,7 @@ spec:
               os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
               os.execvp(sys.executable, [sys.executable, "-m", "install.write_cluster_ocp_minor"])
           - name: resolve-cluster-name
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             volumeMounts:
               - name: credentials-work
                 mountPath: /credentials
@@ -1445,7 +1490,7 @@ spec:
               os.execvp(sys.executable, [sys.executable, "-m", "install.kubeconfig_cluster_label"])
 
           - name: write-konflux-task-summary
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
               - name: PIPELINE_TASK
@@ -1557,7 +1602,7 @@ spec:
               git_clone(os.environ["REPO_URL"], os.environ["REPO_REV"], os.environ["DEST_DIR"], tls_workaround=tls)
 
           - name: stage-external-kubeconfig
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             volumeMounts:
               - name: credentials
                 mountPath: /credentials
@@ -1596,7 +1641,7 @@ spec:
               os.execvp(sys.executable, [sys.executable, "-m", "install.run_operator_install_cleanup"])
 
           - name: write-konflux-task-summary
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
               - name: PIPELINE_TASK
@@ -1946,12 +1991,12 @@ spec:
           value: $(tasks.extract-fbcf-image.results.FBCF_IMAGE)
 
     - name: opendatahub-tests-prepare
-      onError: continue
       displayName: "Tests — prepare"
       description: >-
         Prepare for BVT and component tests: stage kubeconfig, resolve test images,
         export the component test plan, and run cluster prereqs when they were not
-        already done in install-dep-operators. Scripts repo is cloned by parse-pipeline-tests.
+        already done in install-dep-operators. A finally step resolves component run
+        flags (RUN_SMOKE_*) for the test-* tasks. Scripts repo is cloned by parse-pipeline-tests.
       timeout: 1h0m0s
       workspaces:
         - name: tests-shared
@@ -2015,7 +2060,8 @@ spec:
         description: >-
           Prepare for BVT and component tests: stage kubeconfig, resolve test images,
           export the component test plan, and run cluster prereqs when they were not
-          already done in install-dep-operators. Scripts repo is cloned by parse-pipeline-tests.
+          already done in install-dep-operators. A finally step resolves component run
+          flags (RUN_SMOKE_*) for the test-* tasks. Scripts repo is cloned by parse-pipeline-tests.
         workspaces:
           - name: tests-shared
         params:
@@ -2088,468 +2134,6 @@ spec:
             description: >-
               true when export_component_plan wrote component-test-plan.json;
               skipped when RUN_COMPONENT_TESTS=false
-
-        volumes:
-          - name: credentials
-            emptyDir: {}
-          - name: smoke-aws-credentials
-            emptyDir: {}
-          - name: vault-approle
-            secret:
-              secretName: vault-approle
-              optional: true
-          - name: tenant-test-secrets
-            secret:
-              optional: true
-              secretName: $(params.SMOKE_AWS_SECRET)
-        stepTemplate:
-          env:
-            - name: OLMINSTALL_OC_VERBOSE
-              value: "1"
-        steps:
-          - name: seed-test-image-results
-            displayName: Seed test image results
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            env:
-              - name: OPENDATAHUB_TESTS_IMAGE_PATH
-                value: $(results.OPENDATAHUB_TESTS_IMAGE.path)
-              - name: DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH
-                value: $(results.DISTRIBUTED_WORKLOADS_TESTS_IMAGE.path)
-              - name: OPERATOR_E2E_IMAGE_PATH
-                value: $(results.OPERATOR_E2E_IMAGE.path)
-            script: |
-              #!/usr/bin/env bash
-              set -euo pipefail
-              printf '%s' 'n/a' > "${OPENDATAHUB_TESTS_IMAGE_PATH}"
-              printf '%s' 'n/a' > "${DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH}"
-              printf '%s' 'n/a' > "${OPERATOR_E2E_IMAGE_PATH}"
-
-          - name: write-placeholder-test-images
-            displayName: Skip test image resolve (BVT placeholder only)
-            when:
-              - input: "$(params.RUN_BVT_PLACEHOLDER_ONLY)"
-                operator: in
-                values: ["true"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            env:
-              - name: OPENDATAHUB_TESTS_IMAGE_PATH
-                value: $(results.OPENDATAHUB_TESTS_IMAGE.path)
-              - name: DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH
-                value: $(results.DISTRIBUTED_WORKLOADS_TESTS_IMAGE.path)
-              - name: OPERATOR_E2E_IMAGE_PATH
-                value: $(results.OPERATOR_E2E_IMAGE.path)
-            script: |
-              #!/usr/bin/env bash
-              set -euo pipefail
-              printf '%s' 'n/a' > "${OPENDATAHUB_TESTS_IMAGE_PATH}"
-              printf '%s' 'n/a' > "${DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH}"
-              printf '%s' 'n/a' > "${OPERATOR_E2E_IMAGE_PATH}"
-
-          - name: skip-distributed-workloads-image
-            displayName: Skip distributed-workloads image (not selected)
-            when:
-              - input: "$(params.RUN_BVT_PLACEHOLDER_ONLY)"
-                operator: in
-                values: ["false"]
-              - input: "$(params.RUN_DISTRIBUTED_WORKLOADS_TESTS)"
-                operator: in
-                values: ["false"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            env:
-              - name: DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH
-                value: $(results.DISTRIBUTED_WORKLOADS_TESTS_IMAGE.path)
-            script: |
-              #!/usr/bin/env bash
-              set -euo pipefail
-              printf '%s' 'n/a' > "${DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH}"
-
-          - name: prepare-kubeconfig-external
-            when:
-              - input: "$(params.CLUSTER_SOURCE)"
-                operator: notin
-                values: ["", "EPHC"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            volumeMounts:
-              - name: credentials
-                mountPath: /credentials
-            env:
-              - name: CLUSTER_SOURCE
-                value: $(params.CLUSTER_SOURCE)
-              - name: TESTS_SHARED
-                value: $(workspaces.tests-shared.path)
-              - name: SCRIPTS_REPO_ROOT
-                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
-            script: |
-              #!/usr/bin/env python3
-              import os, sys
-              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
-              os.execvp(sys.executable, [sys.executable, "-m", "steps.stage_kubeconfig_for_task"])
-
-          - name: sync-kubeconfig-to-workspace
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            volumeMounts:
-              - name: credentials
-                mountPath: /credentials
-            env:
-              - name: TESTS_SHARED
-                value: $(workspaces.tests-shared.path)
-              - name: PRODUCT
-                value: $(params.PRODUCT)
-              - name: CLUSTER_SOURCE
-                value: $(params.CLUSTER_SOURCE)
-            script: |
-              #!/bin/bash
-              set -euo pipefail
-              mkdir -p "${TESTS_SHARED}/credentials"
-              if [[ "${PRODUCT}" != "rhoai" && "${PRODUCT}" != "odh" && -z "${CLUSTER_SOURCE}" ]]; then
-                echo "opendatahub-tests-prepare: no workload cluster (PRODUCT unset (test-only), empty CLUSTER_SOURCE)"
-                exit 0
-              fi
-              if [[ -f "${TESTS_SHARED}/.skip-verify-operator-ready" ]]; then
-                echo "opendatahub-tests-prepare: no workload cluster (verify-operator-ready skipped)"
-                exit 0
-              fi
-              if [[ -f "${TESTS_SHARED}/credentials/kubeconfig" ]]; then
-                echo "Test kubeconfig already staged in tests-shared workspace"
-                exit 0
-              fi
-              if [[ ! -f /credentials/kubeconfig ]]; then
-                echo "ERROR: kubeconfig missing under /credentials" >&2
-                exit 1
-              fi
-              cp /credentials/kubeconfig "${TESTS_SHARED}/credentials/kubeconfig"
-              echo "Test kubeconfig staged in tests-shared workspace"
-
-          - name: resolve-opendatahub-tests-image
-            when:
-              - input: "$(params.RUN_BVT_PLACEHOLDER_ONLY)"
-                operator: in
-                values: ["false"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            volumeMounts:
-              - name: credentials
-                mountPath: /credentials
-            env:
-              - name: PIPELINE_RUN_NAME
-                value: $(context.pipelineRun.name)
-              - name: CLUSTER_SOURCE
-                value: $(params.CLUSTER_SOURCE)
-              - name: TESTS_SHARED
-                value: $(workspaces.tests-shared.path)
-              - name: OPERATOR_NAMESPACE
-                value: $(params.OPERATOR_NAMESPACE)
-              - name: OPERATOR_NAME
-                value: $(params.OPERATOR_NAME)
-              - name: PRODUCT
-                value: $(params.PRODUCT)
-              - name: OLMINSTALL_TESTS_VERSION_OVERRIDE
-                value: $(params.OLMINSTALL_TESTS_VERSION_OVERRIDE)
-              - name: OPENDATAHUB_TESTS_REPO
-                value: $(params.OPENDATAHUB_TESTS_REPO)
-              - name: RESULT_PATH
-                value: $(results.OPENDATAHUB_TESTS_IMAGE.path)
-              - name: SCRIPTS_REPO_ROOT
-                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
-            script: |
-              #!/usr/bin/env python3
-              import os, sys
-              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
-              os.execvp(sys.executable, [sys.executable, "-m", "steps.run_resolve_opendatahub_tests_image"])
-
-          - name: resolve-operator-e2e-image
-            when:
-              - input: "$(params.RUN_BVT_PLACEHOLDER_ONLY)"
-                operator: in
-                values: ["false"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            volumeMounts:
-              - name: credentials
-                mountPath: /credentials
-            env:
-              - name: PIPELINE_RUN_NAME
-                value: $(context.pipelineRun.name)
-              - name: CLUSTER_SOURCE
-                value: $(params.CLUSTER_SOURCE)
-              - name: TESTS_SHARED
-                value: $(workspaces.tests-shared.path)
-              - name: OPERATOR_NAMESPACE
-                value: $(params.OPERATOR_NAMESPACE)
-              - name: OPERATOR_NAME
-                value: $(params.OPERATOR_NAME)
-              - name: PRODUCT
-                value: $(params.PRODUCT)
-              - name: OLMINSTALL_TESTS_VERSION_OVERRIDE
-                value: $(params.OLMINSTALL_TESTS_VERSION_OVERRIDE)
-              - name: OPERATOR_E2E_REPO
-                value: quay.io/opendatahub/opendatahub-operator-e2e
-              - name: RESULT_PATH
-                value: $(results.OPERATOR_E2E_IMAGE.path)
-              - name: SCRIPTS_REPO_ROOT
-                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
-            script: |
-              #!/usr/bin/env python3
-              import os, sys
-              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
-              os.execvp(sys.executable, [sys.executable, "-m", "steps.run_resolve_operator_e2e_image"])
-
-          - name: resolve-distributed-workloads-tests-image
-            when:
-              - input: "$(params.RUN_DISTRIBUTED_WORKLOADS_TESTS)"
-                operator: in
-                values: ["true"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            env:
-              - name: PIPELINE_RUN_NAME
-                value: $(context.pipelineRun.name)
-              - name: CLUSTER_SOURCE
-                value: $(params.CLUSTER_SOURCE)
-              - name: OPERATOR_NAMESPACE
-                value: $(params.OPERATOR_NAMESPACE)
-              - name: OPERATOR_NAME
-                value: $(params.OPERATOR_NAME)
-              - name: PRODUCT
-                value: $(params.PRODUCT)
-              - name: OLMINSTALL_TESTS_VERSION_OVERRIDE
-                value: $(params.OLMINSTALL_TESTS_VERSION_OVERRIDE)
-              - name: DISTRIBUTED_WORKLOADS_TESTS_REPO
-                value: quay.io/opendatahub/distributed-workloads-tests
-              - name: RESULT_PATH
-                value: $(results.DISTRIBUTED_WORKLOADS_TESTS_IMAGE.path)
-              - name: SCRIPTS_REPO_ROOT
-                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
-            script: |
-              #!/usr/bin/env python3
-              import os, sys
-              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
-              os.execvp(sys.executable, [sys.executable, "-m", "steps.run_resolve_distributed_workloads_tests_image"])
-
-          - name: prepare-component-test-plan
-            displayName: Export component test plan JSON for test tasks
-            when:
-              - input: "$(params.RUN_COMPONENT_TESTS)"
-                operator: in
-                values: ["true"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            env:
-              - name: COMPONENTS_CSV
-                value: $(params.COMPONENTS_CSV)
-              - name: COMPONENTS_CONFIG
-                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e/config/rhoai-e2e-components-smoke.yaml
-              - name: COMPONENT_TEST_PLAN_JSON
-                value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
-              - name: TEST_GATES
-                value: $(params.TEST_GATES)
-              - name: PRODUCT
-                value: $(params.PRODUCT)
-              - name: OPERATOR_NAMESPACE
-                value: $(params.OPERATOR_NAMESPACE)
-              - name: OPERATOR_NAME
-                value: $(params.OPERATOR_NAME)
-              - name: CLUSTER_SOURCE
-                value: $(params.CLUSTER_SOURCE)
-              - name: OLMINSTALL_TESTS_VERSION_OVERRIDE
-                value: $(params.OLMINSTALL_TESTS_VERSION_OVERRIDE)
-              - name: KUBECONFIG
-                value: $(workspaces.tests-shared.path)/credentials/kubeconfig
-              - name: TESTS_SHARED
-                value: $(workspaces.tests-shared.path)
-            script: |
-              #!/usr/bin/env python3
-              import os, sys
-              sys.path.insert(0, os.path.join(os.environ["TESTS_SHARED"], "scripts-repo/integration-tests/rhoai-e2e"))
-              from steps.tests_payload import ensure_tests_payload_layout
-              ensure_tests_payload_layout(os.environ["TESTS_SHARED"])
-              os.chdir(os.path.join(os.environ["TESTS_SHARED"], "scripts-repo/integration-tests/rhoai-e2e"))
-              os.execvp(sys.executable, [sys.executable, "-m", "steps.export_component_plan"])
-
-          - name: prepare-components-prerequisites-external
-            displayName: Component cluster prep (external pooled)
-            # Mutually exclusive with prepare-components-prerequisites-ephc.
-            # Skipped when RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS=true (prep runs in install-dep-operators).
-            when:
-              - input: "$(params.RUN_COMPONENT_TESTS)"
-                operator: in
-                values: ["true"]
-              - input: "$(params.RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS)"
-                operator: in
-                values: ["false"]
-              - input: "$(params.CLUSTER_SOURCE)"
-                operator: notin
-                values: ["", "EPHC"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            volumeMounts:
-              - name: vault-approle
-                mountPath: /vault-approle
-                readOnly: true
-              - name: tenant-test-secrets
-                mountPath: /tenant-test-secrets
-                readOnly: true
-              - name: smoke-aws-credentials
-                mountPath: /smoke-aws-credentials
-            env:
-              - name: KUBECONFIG
-                value: $(workspaces.tests-shared.path)/credentials/kubeconfig
-              - name: ARTIFACTS_DIR
-                value: $(workspaces.tests-shared.path)/tests-payload/results
-              - name: COMPONENTS_CSV
-                value: $(params.COMPONENTS_CSV)
-              - name: PRODUCT
-                value: $(params.PRODUCT)
-              - name: COMPONENT_TEST_PLAN_JSON
-                value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
-              - name: OLMINSTALL_ALLOW_GIT_SSLVERIFY_FALSE
-                value: $(params.OLMINSTALL_ALLOW_GIT_SSLVERIFY_FALSE)
-              - name: SCRIPTS_REPO_ROOT
-                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
-              - name: PIPELINE_RUN_NAME
-                value: $(context.pipelineRun.name)
-            script: |
-              #!/usr/bin/env python3
-              import os, sys
-              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
-              print("[prep-external] prepare-components-prerequisites-external", flush=True)
-              os.execvp(sys.executable, [sys.executable, "-m", "runners.component_cluster_prep"])
-
-          - name: prepare-components-prerequisites-ephc
-            displayName: Component cluster prep (EPHC fresh install)
-            # Mutually exclusive with prepare-components-prerequisites-external.
-            # Skipped when RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS=true (prep runs in install-dep-operators).
-            when:
-              - input: "$(params.RUN_COMPONENT_TESTS)"
-                operator: in
-                values: ["true"]
-              - input: "$(params.RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS)"
-                operator: in
-                values: ["false"]
-              - input: "$(params.CLUSTER_SOURCE)"
-                operator: in
-                values: ["", "EPHC"]
-              - input: "$(params.PRODUCT)"
-                operator: in
-                values: ["rhoai", "odh"]
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            volumeMounts:
-              - name: vault-approle
-                mountPath: /vault-approle
-                readOnly: true
-              - name: tenant-test-secrets
-                mountPath: /tenant-test-secrets
-                readOnly: true
-              - name: smoke-aws-credentials
-                mountPath: /smoke-aws-credentials
-            env:
-              - name: KUBECONFIG
-                value: $(workspaces.tests-shared.path)/credentials/kubeconfig
-              - name: ARTIFACTS_DIR
-                value: $(workspaces.tests-shared.path)/tests-payload/results
-              - name: COMPONENTS_CSV
-                value: $(params.COMPONENTS_CSV)
-              - name: PRODUCT
-                value: $(params.PRODUCT)
-              - name: CLUSTER_SOURCE
-                value: $(params.CLUSTER_SOURCE)
-              - name: COMPONENT_TEST_PLAN_JSON
-                value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
-              - name: OLMINSTALL_ALLOW_GIT_SSLVERIFY_FALSE
-                value: $(params.OLMINSTALL_ALLOW_GIT_SSLVERIFY_FALSE)
-              - name: SCRIPTS_REPO_ROOT
-                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
-              - name: PIPELINE_RUN_NAME
-                value: $(context.pipelineRun.name)
-            script: |
-              #!/usr/bin/env python3
-              import os, sys
-              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
-              print("[prep-ephc] prepare-components-prerequisites-ephc", flush=True)
-              os.execvp(sys.executable, [sys.executable, "-m", "runners.component_cluster_prep"])
-
-          - name: record-component-test-plan-export-status
-            displayName: Record component test plan export status
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            env:
-              - name: RUN_COMPONENT_TESTS
-                value: $(params.RUN_COMPONENT_TESTS)
-              - name: COMPONENT_TEST_PLAN_JSON
-                value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
-              - name: COMPONENT_TEST_PLAN_EXPORTED_PATH
-                value: $(results.COMPONENT_TEST_PLAN_EXPORTED.path)
-            script: |
-              #!/usr/bin/env bash
-              set -euo pipefail
-              if [[ "${RUN_COMPONENT_TESTS}" != "true" ]]; then
-                printf '%s' 'skipped' > "${COMPONENT_TEST_PLAN_EXPORTED_PATH}"
-                exit 0
-              fi
-              if [[ -f "${COMPONENT_TEST_PLAN_JSON}" ]]; then
-                printf '%s' 'true' > "${COMPONENT_TEST_PLAN_EXPORTED_PATH}"
-                exit 0
-              fi
-              echo "ERROR: component test plan missing at ${COMPONENT_TEST_PLAN_JSON}" >&2
-              exit 1
-
-          - name: write-konflux-task-summary
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
-            env:
-              - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
-              - name: PIPELINE_TASK
-                valueFrom:
-                  fieldRef:
-                    fieldPath: metadata.labels['tekton.dev/pipelineTask']
-              - {
-                  name: SCRIPTS_REPO_ROOT,
-                  value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e,
-                }
-              - name: TESTS_SHARED
-                value: $(workspaces.tests-shared.path)
-              - name: VERSION_SKIPPED_JSON
-                value: $(workspaces.tests-shared.path)/run-config/version_skipped.json
-            script: |
-              #!/usr/bin/env bash
-              set -euo pipefail
-              [[ -n "${SCRIPTS_REPO_ROOT:-}" ]] || exit 0
-              exec bash "${SCRIPTS_REPO_ROOT}/tekton/scripts/run_write_task_message.sh"
-
-    - name: resolve-component-run-flags
-      displayName: "Setup — resolve component run flags"
-      description: >-
-        After prepare, decide which test-* tasks run. COMPONENTS (--components) limits
-        what was requested; minRhoai/maxRhoai limits what the installed RHOAI version
-        supports. Unselected or version-incompatible components are grey-skipped.
-      timeout: 15m0s
-      workspaces:
-        - name: tests-shared
-          workspace: tests-shared
-      runAfter:
-        - install-rhoai
-        - install-odh
-        - install-dep-operators
-        - opendatahub-tests-prepare
-      when:
-        - input: "$(tasks.wait-for-conforma.results.CONFORMA_GATE)"
-          operator: in
-          values: ["pass"]
-        - input: "$(tasks.parse-pipeline-tests.results.RUN_OPENDATAHUB_TESTS)"
-          operator: in
-          values: ["true"]
-        - input: "$(tasks.opendatahub-tests-prepare.results.COMPONENT_TEST_PLAN_EXPORTED)"
-          operator: in
-          values: ["true", "skipped"]
-      params:
-        - name: RUN_COMPONENT_TESTS
-          value: $(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)
-      taskSpec:
-        displayName: "Setup — resolve component run flags"
-        description: >-
-          After prepare, decide which test-* tasks run. COMPONENTS (--components) limits
-          what was requested; minRhoai/maxRhoai limits what the installed RHOAI version
-          supports. Unselected or version-incompatible components are grey-skipped.
-        workspaces:
-          - name: tests-shared
-        params:
-          - name: RUN_COMPONENT_TESTS
-            type: string
-            default: "false"
-        results:
           - name: RUN_SMOKE_workbenches
             description: Version-aware smoke flag for workbenches
           - name: RUN_SMOKE_model_registry
@@ -2600,9 +2184,409 @@ spec:
             description: Version-aware smoke flag for rhai_db_operator
           - name: RUN_SMOKE_platform
             description: Version-aware smoke flag for platform
+
+        volumes:
+          - name: credentials
+            emptyDir: {}
+          - name: smoke-aws-credentials
+            emptyDir: {}
+          - name: vault-approle
+            secret:
+              secretName: vault-approle
+              optional: true
+          - name: tenant-test-secrets
+            secret:
+              optional: true
+              secretName: $(params.SMOKE_AWS_SECRET)
+        stepTemplate:
+          env:
+            - name: OLMINSTALL_OC_VERBOSE
+              value: "1"
         steps:
-          - name: refresh
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+          - name: seed-test-image-results
+            displayName: Seed test image results
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            env:
+              - name: OPENDATAHUB_TESTS_IMAGE_PATH
+                value: $(results.OPENDATAHUB_TESTS_IMAGE.path)
+              - name: DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH
+                value: $(results.DISTRIBUTED_WORKLOADS_TESTS_IMAGE.path)
+              - name: OPERATOR_E2E_IMAGE_PATH
+                value: $(results.OPERATOR_E2E_IMAGE.path)
+            script: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              printf '%s' 'n/a' > "${OPENDATAHUB_TESTS_IMAGE_PATH}"
+              printf '%s' 'n/a' > "${DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH}"
+              printf '%s' 'n/a' > "${OPERATOR_E2E_IMAGE_PATH}"
+
+          - name: write-placeholder-test-images
+            displayName: Skip test image resolve (BVT placeholder only)
+            when:
+              - input: "$(params.RUN_BVT_PLACEHOLDER_ONLY)"
+                operator: in
+                values: ["true"]
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            env:
+              - name: OPENDATAHUB_TESTS_IMAGE_PATH
+                value: $(results.OPENDATAHUB_TESTS_IMAGE.path)
+              - name: DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH
+                value: $(results.DISTRIBUTED_WORKLOADS_TESTS_IMAGE.path)
+              - name: OPERATOR_E2E_IMAGE_PATH
+                value: $(results.OPERATOR_E2E_IMAGE.path)
+            script: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              printf '%s' 'n/a' > "${OPENDATAHUB_TESTS_IMAGE_PATH}"
+              printf '%s' 'n/a' > "${DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH}"
+              printf '%s' 'n/a' > "${OPERATOR_E2E_IMAGE_PATH}"
+
+          - name: skip-distributed-workloads-image
+            displayName: Skip distributed-workloads image (not selected)
+            when:
+              - input: "$(params.RUN_BVT_PLACEHOLDER_ONLY)"
+                operator: in
+                values: ["false"]
+              - input: "$(params.RUN_DISTRIBUTED_WORKLOADS_TESTS)"
+                operator: in
+                values: ["false"]
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            env:
+              - name: DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH
+                value: $(results.DISTRIBUTED_WORKLOADS_TESTS_IMAGE.path)
+            script: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              printf '%s' 'n/a' > "${DISTRIBUTED_WORKLOADS_TESTS_IMAGE_PATH}"
+
+          - name: prepare-kubeconfig-external
+            when:
+              - input: "$(params.CLUSTER_SOURCE)"
+                operator: notin
+                values: ["", "EPHC"]
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            volumeMounts:
+              - name: credentials
+                mountPath: /credentials
+            env:
+              - name: CLUSTER_SOURCE
+                value: $(params.CLUSTER_SOURCE)
+              - name: TESTS_SHARED
+                value: $(workspaces.tests-shared.path)
+              - name: SCRIPTS_REPO_ROOT
+                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
+            script: |
+              #!/usr/bin/env python3
+              import os, sys
+              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
+              os.execvp(sys.executable, [sys.executable, "-m", "steps.stage_kubeconfig_for_task"])
+
+          - name: sync-kubeconfig-to-workspace
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            volumeMounts:
+              - name: credentials
+                mountPath: /credentials
+            env:
+              - name: TESTS_SHARED
+                value: $(workspaces.tests-shared.path)
+              - name: PRODUCT
+                value: $(params.PRODUCT)
+              - name: CLUSTER_SOURCE
+                value: $(params.CLUSTER_SOURCE)
+            script: |
+              #!/bin/bash
+              set -euo pipefail
+              mkdir -p "${TESTS_SHARED}/credentials"
+              if [[ "${PRODUCT}" != "rhoai" && "${PRODUCT}" != "odh" && -z "${CLUSTER_SOURCE}" ]]; then
+                echo "opendatahub-tests-prepare: no workload cluster (PRODUCT unset (test-only), empty CLUSTER_SOURCE)"
+                exit 0
+              fi
+              if [[ -f "${TESTS_SHARED}/.skip-verify-operator-ready" ]]; then
+                echo "opendatahub-tests-prepare: no workload cluster (verify-operator-ready skipped)"
+                exit 0
+              fi
+              if [[ -f "${TESTS_SHARED}/credentials/kubeconfig" ]]; then
+                echo "Test kubeconfig already staged in tests-shared workspace"
+                exit 0
+              fi
+              if [[ ! -f /credentials/kubeconfig ]]; then
+                echo "ERROR: kubeconfig missing under /credentials" >&2
+                exit 1
+              fi
+              cp /credentials/kubeconfig "${TESTS_SHARED}/credentials/kubeconfig"
+              echo "Test kubeconfig staged in tests-shared workspace"
+
+          - name: resolve-opendatahub-tests-image
+            when:
+              - input: "$(params.RUN_BVT_PLACEHOLDER_ONLY)"
+                operator: in
+                values: ["false"]
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            volumeMounts:
+              - name: credentials
+                mountPath: /credentials
+            env:
+              - name: PIPELINE_RUN_NAME
+                value: $(context.pipelineRun.name)
+              - name: CLUSTER_SOURCE
+                value: $(params.CLUSTER_SOURCE)
+              - name: TESTS_SHARED
+                value: $(workspaces.tests-shared.path)
+              - name: OPERATOR_NAMESPACE
+                value: $(params.OPERATOR_NAMESPACE)
+              - name: OPERATOR_NAME
+                value: $(params.OPERATOR_NAME)
+              - name: PRODUCT
+                value: $(params.PRODUCT)
+              - name: OLMINSTALL_TESTS_VERSION_OVERRIDE
+                value: $(params.OLMINSTALL_TESTS_VERSION_OVERRIDE)
+              - name: OPENDATAHUB_TESTS_REPO
+                value: $(params.OPENDATAHUB_TESTS_REPO)
+              - name: RESULT_PATH
+                value: $(results.OPENDATAHUB_TESTS_IMAGE.path)
+              - name: SCRIPTS_REPO_ROOT
+                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
+            script: |
+              #!/usr/bin/env python3
+              import os, sys
+              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
+              os.execvp(sys.executable, [sys.executable, "-m", "steps.run_resolve_opendatahub_tests_image"])
+
+          - name: resolve-operator-e2e-image
+            when:
+              - input: "$(params.RUN_BVT_PLACEHOLDER_ONLY)"
+                operator: in
+                values: ["false"]
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            volumeMounts:
+              - name: credentials
+                mountPath: /credentials
+            env:
+              - name: PIPELINE_RUN_NAME
+                value: $(context.pipelineRun.name)
+              - name: CLUSTER_SOURCE
+                value: $(params.CLUSTER_SOURCE)
+              - name: TESTS_SHARED
+                value: $(workspaces.tests-shared.path)
+              - name: OPERATOR_NAMESPACE
+                value: $(params.OPERATOR_NAMESPACE)
+              - name: OPERATOR_NAME
+                value: $(params.OPERATOR_NAME)
+              - name: PRODUCT
+                value: $(params.PRODUCT)
+              - name: OLMINSTALL_TESTS_VERSION_OVERRIDE
+                value: $(params.OLMINSTALL_TESTS_VERSION_OVERRIDE)
+              - name: OPERATOR_E2E_REPO
+                value: quay.io/opendatahub/opendatahub-operator-e2e
+              - name: RESULT_PATH
+                value: $(results.OPERATOR_E2E_IMAGE.path)
+              - name: SCRIPTS_REPO_ROOT
+                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
+            script: |
+              #!/usr/bin/env python3
+              import os, sys
+              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
+              os.execvp(sys.executable, [sys.executable, "-m", "steps.run_resolve_operator_e2e_image"])
+
+          - name: resolve-distributed-workloads-tests-image
+            when:
+              - input: "$(params.RUN_DISTRIBUTED_WORKLOADS_TESTS)"
+                operator: in
+                values: ["true"]
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            env:
+              - name: PIPELINE_RUN_NAME
+                value: $(context.pipelineRun.name)
+              - name: CLUSTER_SOURCE
+                value: $(params.CLUSTER_SOURCE)
+              - name: OPERATOR_NAMESPACE
+                value: $(params.OPERATOR_NAMESPACE)
+              - name: OPERATOR_NAME
+                value: $(params.OPERATOR_NAME)
+              - name: PRODUCT
+                value: $(params.PRODUCT)
+              - name: OLMINSTALL_TESTS_VERSION_OVERRIDE
+                value: $(params.OLMINSTALL_TESTS_VERSION_OVERRIDE)
+              - name: DISTRIBUTED_WORKLOADS_TESTS_REPO
+                value: quay.io/opendatahub/distributed-workloads-tests
+              - name: RESULT_PATH
+                value: $(results.DISTRIBUTED_WORKLOADS_TESTS_IMAGE.path)
+              - name: SCRIPTS_REPO_ROOT
+                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
+            script: |
+              #!/usr/bin/env python3
+              import os, sys
+              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
+              os.execvp(sys.executable, [sys.executable, "-m", "steps.run_resolve_distributed_workloads_tests_image"])
+
+          - name: prepare-component-test-plan
+            displayName: Export component test plan JSON for test tasks
+            when:
+              - input: "$(params.RUN_COMPONENT_TESTS)"
+                operator: in
+                values: ["true"]
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            env:
+              - name: COMPONENTS_CSV
+                value: $(params.COMPONENTS_CSV)
+              - name: COMPONENTS_CONFIG
+                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e/config/rhoai-e2e-components-smoke.yaml
+              - name: COMPONENT_TEST_PLAN_JSON
+                value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
+              - name: TEST_GATES
+                value: $(params.TEST_GATES)
+              - name: PRODUCT
+                value: $(params.PRODUCT)
+              - name: OPERATOR_NAMESPACE
+                value: $(params.OPERATOR_NAMESPACE)
+              - name: OPERATOR_NAME
+                value: $(params.OPERATOR_NAME)
+              - name: CLUSTER_SOURCE
+                value: $(params.CLUSTER_SOURCE)
+              - name: OLMINSTALL_TESTS_VERSION_OVERRIDE
+                value: $(params.OLMINSTALL_TESTS_VERSION_OVERRIDE)
+              - name: KUBECONFIG
+                value: $(workspaces.tests-shared.path)/credentials/kubeconfig
+              - name: TESTS_SHARED
+                value: $(workspaces.tests-shared.path)
+            script: |
+              #!/usr/bin/env python3
+              import os, sys
+              sys.path.insert(0, os.path.join(os.environ["TESTS_SHARED"], "scripts-repo/integration-tests/rhoai-e2e"))
+              from steps.tests_payload import ensure_tests_payload_layout
+              ensure_tests_payload_layout(os.environ["TESTS_SHARED"])
+              os.chdir(os.path.join(os.environ["TESTS_SHARED"], "scripts-repo/integration-tests/rhoai-e2e"))
+              os.execvp(sys.executable, [sys.executable, "-m", "steps.export_component_plan"])
+
+          - name: prepare-components-prerequisites-external
+            displayName: Component cluster prep (external pooled)
+            # Mutually exclusive with prepare-components-prerequisites-ephc.
+            # Skipped when RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS=true (prep runs in install-dep-operators).
+            when:
+              - input: "$(params.RUN_COMPONENT_TESTS)"
+                operator: in
+                values: ["true"]
+              - input: "$(params.RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS)"
+                operator: in
+                values: ["false"]
+              - input: "$(params.CLUSTER_SOURCE)"
+                operator: notin
+                values: ["", "EPHC"]
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            volumeMounts:
+              - name: vault-approle
+                mountPath: /vault-approle
+                readOnly: true
+              - name: tenant-test-secrets
+                mountPath: /tenant-test-secrets
+                readOnly: true
+              - name: smoke-aws-credentials
+                mountPath: /smoke-aws-credentials
+            env:
+              - name: KUBECONFIG
+                value: $(workspaces.tests-shared.path)/credentials/kubeconfig
+              - name: ARTIFACTS_DIR
+                value: $(workspaces.tests-shared.path)/tests-payload/results
+              - name: COMPONENTS_CSV
+                value: $(params.COMPONENTS_CSV)
+              - name: PRODUCT
+                value: $(params.PRODUCT)
+              - name: COMPONENT_TEST_PLAN_JSON
+                value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
+              - name: OLMINSTALL_ALLOW_GIT_SSLVERIFY_FALSE
+                value: $(params.OLMINSTALL_ALLOW_GIT_SSLVERIFY_FALSE)
+              - name: SCRIPTS_REPO_ROOT
+                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
+              - name: PIPELINE_RUN_NAME
+                value: $(context.pipelineRun.name)
+            script: |
+              #!/usr/bin/env python3
+              import os, sys
+              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
+              print("[prep-external] prepare-components-prerequisites-external", flush=True)
+              os.execvp(sys.executable, [sys.executable, "-m", "runners.component_cluster_prep"])
+
+          - name: prepare-components-prerequisites-ephc
+            displayName: Component cluster prep (EPHC fresh install)
+            # Mutually exclusive with prepare-components-prerequisites-external.
+            # Skipped when RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS=true (prep runs in install-dep-operators).
+            when:
+              - input: "$(params.RUN_COMPONENT_TESTS)"
+                operator: in
+                values: ["true"]
+              - input: "$(params.RUN_COMPONENT_CLUSTER_PREP_IN_DEP_OPERATORS)"
+                operator: in
+                values: ["false"]
+              - input: "$(params.CLUSTER_SOURCE)"
+                operator: in
+                values: ["", "EPHC"]
+              - input: "$(params.PRODUCT)"
+                operator: in
+                values: ["rhoai", "odh"]
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            volumeMounts:
+              - name: vault-approle
+                mountPath: /vault-approle
+                readOnly: true
+              - name: tenant-test-secrets
+                mountPath: /tenant-test-secrets
+                readOnly: true
+              - name: smoke-aws-credentials
+                mountPath: /smoke-aws-credentials
+            env:
+              - name: KUBECONFIG
+                value: $(workspaces.tests-shared.path)/credentials/kubeconfig
+              - name: ARTIFACTS_DIR
+                value: $(workspaces.tests-shared.path)/tests-payload/results
+              - name: COMPONENTS_CSV
+                value: $(params.COMPONENTS_CSV)
+              - name: PRODUCT
+                value: $(params.PRODUCT)
+              - name: CLUSTER_SOURCE
+                value: $(params.CLUSTER_SOURCE)
+              - name: COMPONENT_TEST_PLAN_JSON
+                value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
+              - name: OLMINSTALL_ALLOW_GIT_SSLVERIFY_FALSE
+                value: $(params.OLMINSTALL_ALLOW_GIT_SSLVERIFY_FALSE)
+              - name: SCRIPTS_REPO_ROOT
+                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
+              - name: PIPELINE_RUN_NAME
+                value: $(context.pipelineRun.name)
+            script: |
+              #!/usr/bin/env python3
+              import os, sys
+              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
+              print("[prep-ephc] prepare-components-prerequisites-ephc", flush=True)
+              os.execvp(sys.executable, [sys.executable, "-m", "runners.component_cluster_prep"])
+
+          - name: record-component-test-plan-export-status
+            displayName: Record component test plan export status
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            env:
+              - name: RUN_COMPONENT_TESTS
+                value: $(params.RUN_COMPONENT_TESTS)
+              - name: COMPONENT_TEST_PLAN_JSON
+                value: $(workspaces.tests-shared.path)/tests-payload/component-test-plan.json
+              - name: COMPONENT_TEST_PLAN_EXPORTED_PATH
+                value: $(results.COMPONENT_TEST_PLAN_EXPORTED.path)
+            script: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              if [[ "${RUN_COMPONENT_TESTS}" != "true" ]]; then
+                printf '%s' 'skipped' > "${COMPONENT_TEST_PLAN_EXPORTED_PATH}"
+                exit 0
+              fi
+              if [[ -f "${COMPONENT_TEST_PLAN_JSON}" ]]; then
+                printf '%s' 'true' > "${COMPONENT_TEST_PLAN_EXPORTED_PATH}"
+                exit 0
+              fi
+              echo "ERROR: component test plan missing at ${COMPONENT_TEST_PLAN_JSON}" >&2
+              exit 1
+
+
+          - name: resolve-component-run-flags
+            displayName: Resolve component run flags
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: TESTS_SHARED
                 value: $(workspaces.tests-shared.path)
@@ -2616,89 +2600,85 @@ spec:
                 value: $(workspaces.tests-shared.path)/run-config/version_skipped.json
               - name: RUN_SMOKE_FLAGS_JSON
                 value: $(workspaces.tests-shared.path)/run-config/run_smoke_flags.json
+              - name: SCRIPTS_REPO_ROOT
+                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
               - name: RUN_SMOKE_workbenches_PATH
                 value: $(results.RUN_SMOKE_workbenches.path)
-
               - name: RUN_SMOKE_model_registry_PATH
                 value: $(results.RUN_SMOKE_model_registry.path)
-
               - name: RUN_SMOKE_model_server_PATH
                 value: $(results.RUN_SMOKE_model_server.path)
-
               - name: RUN_SMOKE_model_runtime_PATH
                 value: $(results.RUN_SMOKE_model_runtime.path)
-
               - name: RUN_SMOKE_maas_billing_PATH
                 value: $(results.RUN_SMOKE_maas_billing.path)
-
               - name: RUN_SMOKE_ai_pipelines_PATH
                 value: $(results.RUN_SMOKE_ai_pipelines.path)
-
               - name: RUN_SMOKE_kuberay_PATH
                 value: $(results.RUN_SMOKE_kuberay.path)
-
               - name: RUN_SMOKE_mlflow_PATH
                 value: $(results.RUN_SMOKE_mlflow.path)
-
               - name: RUN_SMOKE_ogx_PATH
                 value: $(results.RUN_SMOKE_ogx.path)
-
-              - name: RUN_SMOKE_ai_safety_PATH
               - name: RUN_SMOKE_ai_safety_evalhub_PATH
                 value: $(results.RUN_SMOKE_ai_safety_evalhub.path)
-
               - name: RUN_SMOKE_ai_safety_guardrails_PATH
                 value: $(results.RUN_SMOKE_ai_safety_guardrails.path)
-
               - name: RUN_SMOKE_ai_safety_lmeval_PATH
                 value: $(results.RUN_SMOKE_ai_safety_lmeval.path)
-
               - name: RUN_SMOKE_ai_safety_trustyai_operator_PATH
                 value: $(results.RUN_SMOKE_ai_safety_trustyai_operator.path)
-
               - name: RUN_SMOKE_ai_safety_trustyai_service_PATH
                 value: $(results.RUN_SMOKE_ai_safety_trustyai_service.path)
-
               - name: RUN_SMOKE_dashboard_cypress_PATH
                 value: $(results.RUN_SMOKE_dashboard_cypress.path)
-
               - name: RUN_SMOKE_trainer_PATH
                 value: $(results.RUN_SMOKE_trainer.path)
-
               - name: RUN_SMOKE_spark_operator_PATH
                 value: $(results.RUN_SMOKE_spark_operator.path)
-
               - name: RUN_SMOKE_workbench_images_PATH
                 value: $(results.RUN_SMOKE_workbench_images.path)
-
               - name: RUN_SMOKE_codeflare_sdk_PATH
                 value: $(results.RUN_SMOKE_codeflare_sdk.path)
-
               - name: RUN_SMOKE_ai_gateway_PATH
                 value: $(results.RUN_SMOKE_ai_gateway.path)
-
               - name: RUN_SMOKE_feast_PATH
                 value: $(results.RUN_SMOKE_feast.path)
-
               - name: RUN_SMOKE_mcp_lifecycle_operator_PATH
                 value: $(results.RUN_SMOKE_mcp_lifecycle_operator.path)
-
               - name: RUN_SMOKE_agent_ops_PATH
                 value: $(results.RUN_SMOKE_agent_ops.path)
-
               - name: RUN_SMOKE_rhai_db_operator_PATH
                 value: $(results.RUN_SMOKE_rhai_db_operator.path)
-
               - name: RUN_SMOKE_platform_PATH
                 value: $(results.RUN_SMOKE_platform.path)
-
             script: |
               #!/usr/bin/env python3
               import os, sys
-              sys.path.insert(0, os.path.join(os.environ["TESTS_SHARED"], "scripts-repo/integration-tests/rhoai-e2e"))
-              os.chdir(os.path.join(os.environ["TESTS_SHARED"], "scripts-repo/integration-tests/rhoai-e2e"))
+              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
               os.execvp(sys.executable, [sys.executable, "-m", "steps.refresh_component_smoke_flags"])
-
+          - name: write-konflux-task-summary
+            onError: continue
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            env:
+              - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
+              - name: PIPELINE_TASK
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.labels['tekton.dev/pipelineTask']
+              - {
+                  name: SCRIPTS_REPO_ROOT,
+                  value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e,
+                }
+              - name: TESTS_SHARED
+                value: $(workspaces.tests-shared.path)
+              - name: VERSION_SKIPPED_JSON
+                value: $(workspaces.tests-shared.path)/run-config/version_skipped.json
+            script: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              [[ -n "${SCRIPTS_REPO_ROOT:-}" ]] || exit 0
+              exec bash "${SCRIPTS_REPO_ROOT}/tekton/scripts/run_write_task_message.sh"
     - name: bvt-health-checks
       displayName: "BVT — health checks"
       description: >-
@@ -2706,7 +2686,6 @@ spec:
         Must pass before test-* tasks run. Skipped when RUN_BVT=false.
       runAfter:
         - opendatahub-tests-prepare
-        - resolve-component-run-flags
       workspaces:
         - name: tests-shared
           workspace: tests-shared
@@ -2756,7 +2735,6 @@ spec:
           workspace: tests-shared
       runAfter:
         - opendatahub-tests-prepare
-        - resolve-component-run-flags
         - bvt-health-checks
       when:
         - input: "$(tasks.wait-for-conforma.results.CONFORMA_GATE)"
@@ -2765,7 +2743,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_workbenches)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_workbenches)"
           operator: in
           values: ["true"]
       taskRef:
@@ -2820,7 +2798,6 @@ spec:
         - test-workbenches
         - install-rhoai
         - opendatahub-tests-prepare
-        - resolve-component-run-flags
       when:
         - input: "$(tasks.wait-for-conforma.results.CONFORMA_GATE)"
           operator: in
@@ -2828,7 +2805,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_model_registry)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_model_registry)"
           operator: in
           values: ["true"]
       taskRef:
@@ -2892,7 +2869,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_model_server)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_model_server)"
           operator: in
           values: ["true"]
       taskRef:
@@ -2956,7 +2933,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_model_runtime)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_model_runtime)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3022,7 +2999,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_maas_billing)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_maas_billing)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3084,7 +3061,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_ai_pipelines)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_ai_pipelines)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3145,7 +3122,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_kuberay)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_kuberay)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3208,7 +3185,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_mlflow)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_mlflow)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3271,7 +3248,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_ogx)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_ogx)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3333,7 +3310,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_ai_safety_evalhub)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_ai_safety_evalhub)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3395,7 +3372,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_ai_safety_guardrails)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_ai_safety_guardrails)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3457,7 +3434,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_ai_safety_lmeval)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_ai_safety_lmeval)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3519,7 +3496,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_ai_safety_trustyai_operator)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_ai_safety_trustyai_operator)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3581,7 +3558,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_ai_safety_trustyai_service)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_ai_safety_trustyai_service)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3644,7 +3621,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_dashboard_cypress)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_dashboard_cypress)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3706,7 +3683,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_trainer)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_trainer)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3768,7 +3745,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_spark_operator)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_spark_operator)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3829,7 +3806,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_workbench_images)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_workbench_images)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3891,7 +3868,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_codeflare_sdk)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_codeflare_sdk)"
           operator: in
           values: ["true"]
       taskRef:
@@ -3954,7 +3931,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_ai_gateway)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_ai_gateway)"
           operator: in
           values: ["true"]
       taskRef:
@@ -4013,7 +3990,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_feast)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_feast)"
           operator: in
           values: ["true"]
       taskRef:
@@ -4069,7 +4046,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_mcp_lifecycle_operator)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_mcp_lifecycle_operator)"
           operator: in
           values: ["true"]
       taskRef:
@@ -4125,7 +4102,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_agent_ops)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_agent_ops)"
           operator: in
           values: ["true"]
       taskRef:
@@ -4181,7 +4158,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_rhai_db_operator)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_rhai_db_operator)"
           operator: in
           values: ["true"]
       taskRef:
@@ -4241,7 +4218,7 @@ spec:
         - input: "$(tasks.parse-pipeline-tests.results.RUN_COMPONENT_TESTS)"
           operator: in
           values: ["true"]
-        - input: "$(tasks.resolve-component-run-flags.results.RUN_SMOKE_platform)"
+        - input: "$(tasks.opendatahub-tests-prepare.results.RUN_SMOKE_platform)"
           operator: in
           values: ["true"]
       taskRef:
@@ -4417,6 +4394,10 @@ spec:
         steps:
           - name: prepare-kubeconfig
             displayName: Stage kubeconfig for diagnostics
+            # Keep the collect step reachable when staging fails (e.g. kubeconfig refresh
+            # failed): only collect-diagnostics writes the .collect-diagnostics-done marker,
+            # and stop-cluster-post-build waits on it before stopping workers.
+            onError: continue
             image: quay.io/rhoai/rhoai-task-toolset:its@sha256:18b1af9b64d766478792849e49eed156464f678ef53b567a641a28444cacbfc9
             volumeMounts:
               - name: credentials
@@ -4491,7 +4472,127 @@ spec:
               os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
               os.execvp(sys.executable, [sys.executable, "-m", "steps.collect_diagnostics"])
           - name: write-konflux-task-summary
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            env:
+              - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
+              - name: PIPELINE_TASK
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.labels['tekton.dev/pipelineTask']
+              - {
+                  name: SCRIPTS_REPO_ROOT,
+                  value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e,
+                }
+            script: |
+              #!/usr/bin/env bash
+              set -euo pipefail
+              [[ -n "${SCRIPTS_REPO_ROOT:-}" ]] || exit 0
+              exec bash "${SCRIPTS_REPO_ROOT}/tekton/scripts/run_write_task_message.sh"
+
+    - name: stop-cluster-post-build
+      displayName: "Report — stop ROSA HCP cluster"
+      description: >-
+        Opt-in (STOP_CLUSTER_POST_BUILD=true): EC2-level stop of external ROSA HCP
+        workers after the run. OCM/rosa hibernation is unsupported on HCP.
+        Waits for the .collect-diagnostics-done marker (finally tasks cannot use
+        runAfter under Konflux's admission webhook) before stopping workers.
+      onError: continue
+      when:
+        - input: "$(tasks.wait-for-conforma.results.CONFORMA_GATE)"
+          operator: in
+          values: ["pass"]
+        - input: "$(params.STRUCTURAL_TESTS_ONLY)"
+          operator: notin
+          values: ["true"]
+        - input: "$(params.STOP_CLUSTER_POST_BUILD)"
+          operator: in
+          values: ["true"]
+        - input: "$(params.CLUSTER_SOURCE)"
+          operator: notin
+          values: ["", "EPHC"]
+        - input: "$(tasks.status)"
+          operator: in
+          values: ["Succeeded", "Failed", "Completed"]
+      workspaces:
+        - name: tests-shared
+          workspace: tests-shared
+      params:
+        - name: CLUSTER_SOURCE
+          value: $(params.CLUSTER_SOURCE)
+        - name: SCRIPTS_REPO_URL
+          value: $(params.SCRIPTS_REPO_URL)
+        - name: SCRIPTS_REPO_REVISION
+          value: $(params.SCRIPTS_REPO_REVISION)
+        - name: STOP_CLUSTER_POST_BUILD
+          value: $(params.STOP_CLUSTER_POST_BUILD)
+        - name: ROSA_HCP_AWS_REGION
+          value: $(params.ROSA_HCP_AWS_REGION)
+        - name: PIPELINE_RUN_NAME
+          value: $(context.pipelineRun.name)
+      taskSpec:
+        displayName: "Report — stop ROSA HCP cluster"
+        description: >-
+          EC2-level stop of external ROSA HCP workers (zero running worker EC2s;
+          not a supported NodePool scale-to-zero).
+        params:
+          - name: CLUSTER_SOURCE
+            type: string
+            default: ""
+          - name: SCRIPTS_REPO_URL
+            type: string
+          - name: SCRIPTS_REPO_REVISION
+            type: string
+          - name: STOP_CLUSTER_POST_BUILD
+            type: string
+            default: "false"
+          - name: ROSA_HCP_AWS_REGION
+            type: string
+            default: ""
+          - name: PIPELINE_RUN_NAME
+            type: string
+            default: ""
+        results:
+          - name: TASK_MESSAGE
+            description: Pass/fail summary for Konflux task Results panel
+        workspaces:
+          - name: tests-shared
+            description: Shared tests workspace (scripts-repo cloned by parse-pipeline-tests)
+        volumes:
+          - name: vault-approle
+            secret:
+              secretName: vault-approle
+        steps:
+          - name: stop-rosa-hcp
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
+            volumeMounts:
+              - name: vault-approle
+                mountPath: /vault-approle
+                readOnly: true
+            env:
+              - name: CLUSTER_SOURCE
+                value: $(params.CLUSTER_SOURCE)
+              - name: NAMESPACE
+                value: $(context.pipelineRun.namespace)
+              - name: TESTS_SHARED
+                value: $(workspaces.tests-shared.path)
+              - name: TESTS_PAYLOAD_DIR
+                value: $(workspaces.tests-shared.path)/tests-payload
+              - name: KUBECONFIG_BOOTSTRAP
+                value: $(workspaces.tests-shared.path)/credentials/kubeconfig
+              - name: ROSA_HCP_AWS_REGION
+                value: $(params.ROSA_HCP_AWS_REGION)
+              - name: PIPELINE_RUN_NAME
+                value: $(params.PIPELINE_RUN_NAME)
+              - name: SCRIPTS_REPO_ROOT
+                value: $(workspaces.tests-shared.path)/scripts-repo/integration-tests/rhoai-e2e
+            script: |
+              #!/usr/bin/env python3
+              import os, sys
+
+              os.chdir(os.environ["SCRIPTS_REPO_ROOT"])
+              os.execvp(sys.executable, [sys.executable, "-m", "install.rosa_hcp_lifecycle", "stop"])
+          - name: write-konflux-task-summary
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
               - name: PIPELINE_TASK
@@ -4644,7 +4745,7 @@ spec:
         steps:
           - name: seed-ui-results
             displayName: Seed publish-results Tekton results
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             script: |
               #!/usr/bin/env sh
               set -eu
@@ -4696,7 +4797,7 @@ spec:
           - name: publish-artifacts-url
             displayName: Publish artifact browser URL
             onError: continue
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: ARTIFACTS_URL_PATH
                 value: $(results.ARTIFACTS_URL.path)
@@ -4720,7 +4821,7 @@ spec:
           - name: collect-ui-context
             displayName: Collect Konflux UI summary
             onError: continue
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: PIPELINE_RUN_NAME
                 value: $(context.pipelineRun.name)
@@ -4772,7 +4873,7 @@ spec:
           - name: emit-workspace-test-output
             displayName: Emit TEST_OUTPUT from workspace sidecars
             onError: continue
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: RESULT_PATH
                 value: $(results.TEST_OUTPUT.path)
@@ -4801,7 +4902,7 @@ spec:
           - name: propagate-test-output
             displayName: Propagate pipeline TEST_OUTPUT
             onError: continue
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: PIPELINE_RUN_NAME
                 value: $(context.pipelineRun.name)
@@ -4826,7 +4927,7 @@ spec:
           - name: populate-gate-summaries
             displayName: Populate BVT/smoke gate Tekton results
             onError: continue
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: TEST_OUTPUT_PATH
                 value: $(results.TEST_OUTPUT.path)
@@ -4854,7 +4955,7 @@ spec:
           - name: patch-summary-annotations
             displayName: Patch PipelineRun summary
             onError: continue
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: PIPELINE_RUN_NAME
                 value: $(context.pipelineRun.name)
@@ -4884,7 +4985,7 @@ spec:
 
           - name: write-konflux-task-summary
             displayName: Write Konflux task summary
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - { name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path) }
               - { name: TEST_OUTPUT_PATH, value: $(results.TEST_OUTPUT.path) }
@@ -4941,7 +5042,7 @@ spec:
           - name: send-notification
             displayName: Send Slack notification
             onError: continue
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: TEST_STATUS
                 value: $(params.AGGREGATE_TASKS_STATUS)
@@ -4977,7 +5078,7 @@ spec:
 
           - name: check-requested-gates-ran
             displayName: Fail hollow green when gates skipped
-            image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+            image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
             env:
               - name: STRUCTURAL_TESTS_ONLY
                 value: $(params.STRUCTURAL_TESTS_ONLY)

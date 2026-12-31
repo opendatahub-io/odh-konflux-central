@@ -52,7 +52,7 @@ _BROKEN_PARAM_MERGE_RE = re.compile(
     r"(          value: [^\n]+?)        - name: ",
 )
 _RUN_SMOKE_WHEN_RE = re.compile(
-    r"\n        - input: \"\$\(tasks\.(?:resolve-component-run-flags|opendatahub-tests-prepare|parse-pipeline-tests)"
+    r"\n        - input: \"\$\(tasks\.(?:opendatahub-tests-prepare|parse-pipeline-tests)"
     r"\.results\.RUN_SMOKE_[^\"]+\)\"\n          operator: in\n          values: \[\"true\"\]"
 )
 

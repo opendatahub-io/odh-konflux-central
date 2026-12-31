@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import platform
 import shutil
@@ -13,6 +14,7 @@ from _bootstrap import ensure_rhoai_e2e_path
 
 ensure_rhoai_e2e_path()
 
+from install.dsc_install import oc_run
 from install.gateway_config import wait_gateway_config_ready
 from k8s.vault_runtime import ensure_runtime_vault_env
 from k8s.shift_left_env import load_shift_left_env_from_mount
@@ -402,10 +404,65 @@ def stage_cypress_cli_tools() -> None:
     stage_cypress_python_tools()
 
 
+def _wedged_operator_deployments() -> list[str]:
+    """Return ``ns/name (ready/desired)`` entries for operator deployments that are not Ready.
+
+    A component matrix against a cluster whose core operators are wedged (e.g. a DSPO
+    pod stuck in FailedMount/CrashLoopBackOff) produces uniformly cryptic downstream
+    failures (503 routes, 30s deadlines). Detect it here and fail fast.
+    """
+    wedged: list[str] = []
+    for ns in ("redhat-ods-applications",):
+        r = oc_run(
+            ["get", "deploy", "-n", ns, "-o", "json"],
+            check=False,
+            capture_output=True,
+            timeout=30,
+        )
+        if r.returncode != 0:
+            print(f"WARN: could not list deployments in {ns}; skipping operator health check", flush=True)
+            continue
+        try:
+            items = json.loads(r.stdout or "{}").get("items") or []
+        except (ValueError, TypeError):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            desired_raw = (item.get("spec") or {}).get("replicas")
+            try:
+                desired = int(desired_raw if desired_raw is not None else 1)
+            except (TypeError, ValueError):
+                continue
+            if desired < 1:
+                continue
+            ready_raw = (item.get("status") or {}).get("readyReplicas") or 0
+            try:
+                ready = int(ready_raw)
+            except (TypeError, ValueError):
+                ready = 0
+            name = (item.get("metadata") or {}).get("name", "?")
+            if ready == 0:
+                wedged.append(f"{ns}/{name} ({ready}/{desired} ready)")
+    return wedged
+
+
 def prepare_cluster_for_components(*, collect_only: bool = False) -> None:
     """Shared prepare work that must not block component tasks on per-component failures."""
     if collect_only:
         return
+    if os.environ.get("OPERATOR_HEALTH_CHECK", "1").strip().lower() not in ("0", "false", "no"):
+        wedged = _wedged_operator_deployments()
+        if wedged:
+            print(
+                "ERROR: operator deployments not Ready; aborting component tests instead of "
+                "failing every downstream task with cryptic errors:\n  " + "\n  ".join(wedged) +
+                "\nRestart the wedged operator pods (oc rollout restart deploy/<name> "
+                "-n redhat-ods-applications) and re-run, or set OPERATOR_HEALTH_CHECK=0 to proceed anyway.",
+                file=sys.stderr,
+                flush=True,
+            )
+            raise SystemExit(1)
     ensure_runtime_vault_env()
     load_shift_left_env_from_mount()
     # Ensure Kuadrant/RHCL gateway is ready before component tests (especially dashboard_cypress, ogx).

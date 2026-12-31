@@ -276,6 +276,31 @@ class TriggerParamRegistryTests(unittest.TestCase):
         )
         self.assertEqual(resolved["FBC_STRUCTURAL"], "true")
 
+    def test_stop_cluster_post_build_default_false(self) -> None:
+        ctx = _ctx(product="rhoai", external=True)
+        resolved = resolve_trigger_params(ctx, its_params={}, explicit={})
+        self.assertEqual(resolved["STOP_CLUSTER_POST_BUILD"], "false")
+
+    def test_stop_cluster_post_build_its_value_respected(self) -> None:
+        ctx = _ctx(product="rhoai", external=True)
+        resolved = resolve_trigger_params(
+            ctx,
+            its_params={"STOP_CLUSTER_POST_BUILD": "true"},
+            explicit={},
+        )
+        self.assertEqual(resolved["STOP_CLUSTER_POST_BUILD"], "true")
+
+    def test_stop_cluster_post_build_cli_flag(self) -> None:
+        from runners.cli.cli_parser import make_parser
+        from runners.cli.cli_validate import parse_cli_args
+        from suite.trigger_param_registry import build_trigger_explicit_from_args
+
+        args = parse_cli_args(make_parser(), ["--structural", "--rhoai-version", "3.6-ea.1", "--stop-cluster-post-build"])
+        explicit = build_trigger_explicit_from_args(args)
+        resolved = resolve_trigger_params(_ctx(product="rhoai"), its_params={}, explicit=explicit)
+        self.assertEqual(explicit.get("STOP_CLUSTER_POST_BUILD"), "true")
+        self.assertEqual(resolved["STOP_CLUSTER_POST_BUILD"], "true")
+
     def test_cli_rhoai_version_overrides_its_placeholder(self) -> None:
         from runners.cli.cli_parser import make_parser
         from runners.cli.cli_validate import parse_cli_args

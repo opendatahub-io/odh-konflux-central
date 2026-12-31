@@ -304,25 +304,30 @@ def _delete_stuck_rhcl_csv(name: str) -> None:
 def _delete_stuck_kuadrant_stack_csvs(*, keep_csv: str = "") -> None:
     """Remove Failed/Replacing Kuadrant stack CSVs (authorino, dns, limitador, …)."""
     r = oc_run(
-        ["get", "csv", "-n", _RHCL_NS, "-o", "json"],
+        [
+            "get",
+            "csv",
+            "-n",
+            _RHCL_NS,
+            "-o",
+            'jsonpath={range .items[*]}{.metadata.name}{" "}{.status.phase}{"\\n"}{end}',
+        ],
         check=False,
         capture_output=True,
         timeout=60,
     )
     if r.returncode != 0:
         return
-    try:
-        doc = json.loads(r.stdout or "{}")
-    except json.JSONDecodeError:
-        return
-    for item in doc.get("items") or []:
-        if not isinstance(item, dict):
+    for line in (r.stdout or "").splitlines():
+        parts = line.split()
+        if len(parts) != 2:
             continue
-        meta = item.get("metadata") or {}
-        name = str(meta.get("name") or "").strip()
-        if not name or name == keep_csv or not _is_kuadrant_stack_csv(name):
+        name = parts[0].strip()
+        phase = parts[1].strip()
+        if name == keep_csv or not _is_kuadrant_stack_csv(name):
             continue
-        _delete_stuck_csv(name, label="Kuadrant stack CSV")
+        if phase in ("Failed", "Replacing"):
+            _delete_stuck_csv(name, label="Kuadrant stack CSV")
 
 
 def _rhcl_subscription_exists() -> bool:

@@ -31,28 +31,11 @@ class DependencyOperatorCsvCleanupTest(unittest.TestCase):
                 }
             ]
         }
-        csv_json = {
-            "items": [
-                {
-                    "metadata": {
-                        "name": "servicemeshoperator3.v3.1.0",
-                        "namespace": "default",
-                    }
-                },
-                {
-                    "metadata": {
-                        "name": "servicemeshoperator3.v3.1.0",
-                        "namespace": "openshift-ingress",
-                    }
-                },
-                {
-                    "metadata": {
-                        "name": "rhods-operator.v2.19.0",
-                        "namespace": "redhat-ods-operator",
-                    }
-                },
-            ]
-        }
+        csv_list = (
+            "default servicemeshoperator3.v3.1.0\n"
+            "openshift-ingress servicemeshoperator3.v3.1.0\n"
+            "redhat-ods-operator rhods-operator.v2.19.0\n"
+        )
 
         empty = json.dumps({"items": []})
         delete_csv_calls = 0
@@ -64,7 +47,7 @@ class DependencyOperatorCsvCleanupTest(unittest.TestCase):
                     return type("R", (), {"returncode": 0, "stdout": json.dumps(sub_json), "stderr": ""})()
                 return type("R", (), {"returncode": 0, "stdout": empty, "stderr": ""})()
             if args[:3] == ["get", "csv", "-A"]:
-                return type("R", (), {"returncode": 0, "stdout": json.dumps(csv_json), "stderr": ""})()
+                return type("R", (), {"returncode": 0, "stdout": csv_list, "stderr": ""})()
             if args[0] == "delete" and args[1] == "subscription":
                 self.assertEqual(args[2], "servicemeshoperator3")
                 self.assertEqual(args[3], "-n")

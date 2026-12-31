@@ -645,7 +645,6 @@ def build_runtime_metadata(
     tests = (
         _read_annotation(doc, ANNOTATION_TESTS)
         or pipelinerun_param_value(doc, "TEST_GATES", "")
-        or pipelinerun_param_value(doc, "TESTS", "")
         or (tests_csv or "").strip()
     )
     if tests:

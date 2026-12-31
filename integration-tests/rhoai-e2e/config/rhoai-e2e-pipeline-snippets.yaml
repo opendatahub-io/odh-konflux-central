@@ -56,7 +56,7 @@ prepare-kubeconfig-external: |
 write-konflux-task-summary-finally: |
   finally:
     - name: write-konflux-task-summary
-      image: quay.io/konflux-ci/konflux-test:stable@sha256:09328e5f47da168ffe951ec9c4242cd6761e61e0a235df1bba3f5158e757446d
+      image: quay.io/rhoai/rhoai-task-toolset:rhoai-e2e@sha256:644214287db55d3018b711e54cd325df282c870b02fb0dbc286e5f39b37e0110
       env:
         - {name: TASK_MESSAGE_PATH, value: $(results.TASK_MESSAGE.path)}
         - name: PIPELINE_TASK

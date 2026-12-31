@@ -29,6 +29,9 @@ class FinalizeDependencyOperatorsTest(unittest.TestCase):
                     return_value=False,
                 ):
                     with patch(
+                        "install.dependency_operators._loki_verify_doomed",
+                        return_value=False,
+                    ), patch(
                         "install.dependency_operators._run_odh_gitops_make",
                         return_value=1,
                     ) as make_run:
@@ -58,6 +61,9 @@ class FinalizeDependencyOperatorsTest(unittest.TestCase):
                     return_value=False,
                 ) as reconcile:
                     with patch(
+                        "install.dependency_operators._loki_verify_doomed",
+                        return_value=False,
+                    ), patch(
                         "install.dependency_operators._run_odh_gitops_make",
                         return_value=1,
                     ):
@@ -90,6 +96,10 @@ class FinalizeDependencyOperatorsTest(unittest.TestCase):
                 patch("install.dependency_operators.ensure_setup_dependency_namespaces_ready"),
                 patch(
                     "install.dependency_operators._reconcile_rhcl_after_gitops_with_warning",
+                    return_value=False,
+                ),
+                patch(
+                    "install.dependency_operators._loki_verify_doomed",
                     return_value=False,
                 ),
                 patch(
@@ -135,6 +145,9 @@ class FinalizeDependencyOperatorsTest(unittest.TestCase):
                     side_effect=_reconcile,
                 ):
                     with patch(
+                        "install.dependency_operators._loki_verify_doomed",
+                        return_value=False,
+                    ), patch(
                         "install.dependency_operators._run_odh_gitops_make",
                         side_effect=_make,
                     ):
@@ -144,6 +157,46 @@ class FinalizeDependencyOperatorsTest(unittest.TestCase):
                         ):
                             finalize_dependency_operators_after_setup_script(olm_dir, 2)
             self.assertEqual(call_order, ["reconcile", "make", "reconcile"])
+
+    def test_loki_doom_skips_gitops_retry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            olm_dir = Path(tmp) / "rhoai-e2e"
+            olm_dir.mkdir()
+            (olm_dir / "odh-gitops").mkdir()
+
+            with patch(
+                "install.dependency_operators.ensure_setup_dependency_namespaces_ready",
+            ):
+                with patch(
+                    "install.dependency_operators._reconcile_rhcl_after_gitops_with_warning",
+                    return_value=False,
+                ):
+                    with patch(
+                        "install.dependency_operators._loki_verify_doomed",
+                        return_value=True,
+                    ):
+                        with patch(
+                            "install.dependency_operators._run_odh_gitops_make",
+                        ) as make_run:
+                            with patch(
+                                "install.dependency_operators._authorino_crd_available",
+                                return_value=True,
+                            ):
+                                with patch(
+                                    "install.dependency_operators._ensure_authorino_operators_after_setup",
+                                ):
+                                    with patch(
+                                        "install.dependency_operators.maas_dependency_operators_ready",
+                                        return_value=True,
+                                    ):
+                                        with patch(
+                                            "install.dependency_operators.ensure_jobset_and_lws_operator_crs",
+                                        ):
+                                            rc = finalize_dependency_operators_after_setup_script(
+                                                olm_dir, 2
+                                            )
+            self.assertEqual(rc, 2)
+            make_run.assert_not_called()
 
 class EnsureSetupDependencyNamespacesTest(unittest.TestCase):
     @patch("install.dependency_operators.time.sleep")

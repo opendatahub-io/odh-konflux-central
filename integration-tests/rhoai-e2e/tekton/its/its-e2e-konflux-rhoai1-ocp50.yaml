@@ -8,7 +8,7 @@ metadata:
     pac.test.appstudio.openshift.io/event-type: push
 spec:
   timeouts:
-    pipeline: 4h0m0s
+    pipeline: 10h0m0s
   pipelineRef:
     resolver: git
     params:
@@ -36,6 +36,8 @@ spec:
 # CLUSTER_SOURCE is S3-only (no tenant kubeconfig Secret); login via openshift-cli-installer zip + Vault rosaCcsAdmin.
 # MIN_RHOAI_VERSION=3.5 skips e2e when the snapshot catalog line is below the floor (see wait-for-conforma).
 # OCP 5.0: cluster recreated 2026-12-24 (5.0.6 stable, OCM production); was 4.22.
+# STOP_CLUSTER_POST_BUILD=true: the finally task EC2-stops the workers after the run (cost control);
+# the start step resumes them automatically on the next run.
 apiVersion: appstudio.redhat.com/v1beta2
 kind: IntegrationTestScenario
 metadata:
@@ -73,10 +75,14 @@ spec:
       value: "3.5"
     - name: WAIT_FOR_CONFORMA
       value: "false"
+    - name: STOP_CLUSTER_POST_BUILD
+      value: "true"
     - name: TEST_GATES
       value: "bvt,smoke"
     - name: COMPONENTS
-      value: "workbenches,model_registry,model_server,model_runtime,maas_billing,ai_pipelines,kuberay,mlflow,ogx,ai_safety_evalhub,ai_safety_guardrails,ai_safety_lmeval,ai_safety_trustyai_operator,ai_safety_trustyai_service,dashboard_cypress,trainer,spark_operator,workbench_images,codeflare_sdk,platform"
+      # All enabled catalog components, including pending runners; pending runners are
+      # red-by-design until their frameworks land (see README "Deferred... pending").
+      value: "all"
     - name: QUAY_PULL_SECRET_NAME
       value: "rhoai-external-quay-secret"
     - name: ROSA_HCP_KYVERNO_SECRET
@@ -84,7 +90,7 @@ spec:
     - name: PIPELINERUN_GENERATE_PREFIX
       value: "e2e-its-e2e-konflux-rhoai1-ocp50-"
     - name: PIPELINE_TIMEOUT
-      value: "4h0m0s"
+      value: "10h0m0s"
     - name: SCRIPTS_REPO_URL
       value: https://github.com/opendatahub-io/odh-konflux-central.git
     - name: SCRIPTS_REPO_REVISION

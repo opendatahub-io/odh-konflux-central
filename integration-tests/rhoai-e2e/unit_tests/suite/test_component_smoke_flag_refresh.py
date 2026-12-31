@@ -79,6 +79,52 @@ class ComponentSmokeFlagRefreshTest(unittest.TestCase):
             self.assertEqual(doc["components"][0]["id"], "rhai_db_operator")
             self.assertIn("summary", doc)
 
+    def test_refresh_step_missing_plan_writes_all_false(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            results.mkdir()
+            version_skipped = Path(tmp) / "version_skipped.json"
+            flags_json = Path(tmp) / "run_smoke_flags.json"
+            env = {
+                "RUN_COMPONENT_TESTS": "true",
+                "COMPONENT_TEST_PLAN_JSON": str(Path(tmp) / "absent-plan.json"),
+                "RESULTS_DIR": str(results),
+                "COMPONENTS_CONFIG": str(default_components_smoke_config_path()),
+                "VERSION_SKIPPED_JSON": str(version_skipped),
+                "RUN_SMOKE_FLAGS_JSON": str(flags_json),
+            }
+            for cid in self.run_smoke_ids:
+                key = f"RUN_SMOKE_{cid}_PATH"
+                env[key] = str(results / key)
+            with patch.dict(os.environ, env, clear=True):
+                self.assertEqual(refresh_main(), 0)
+            for cid in self.run_smoke_ids:
+                self.assertEqual((results / f"RUN_SMOKE_{cid}_PATH").read_text(), "false")
+            manifest = json.loads(version_skipped.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["components"], [])
+            flags = json.loads(flags_json.read_text(encoding="utf-8"))
+            self.assertFalse(any(flags.values()))
+
+    def test_refresh_step_corrupt_plan_writes_all_false(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            results.mkdir()
+            plan_path = Path(tmp) / "plan.json"
+            plan_path.write_text("{not json", encoding="utf-8")
+            env = {
+                "RUN_COMPONENT_TESTS": "true",
+                "COMPONENT_TEST_PLAN_JSON": str(plan_path),
+                "RESULTS_DIR": str(results),
+                "COMPONENTS_CONFIG": str(default_components_smoke_config_path()),
+            }
+            for cid in self.run_smoke_ids:
+                key = f"RUN_SMOKE_{cid}_PATH"
+                env[key] = str(results / key)
+            with patch.dict(os.environ, env, clear=True):
+                self.assertEqual(refresh_main(), 0)
+            for cid in self.run_smoke_ids:
+                self.assertEqual((results / f"RUN_SMOKE_{cid}_PATH").read_text(), "false")
+
     def test_refresh_step_writes_tekton_results(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             results = Path(tmp) / "results"

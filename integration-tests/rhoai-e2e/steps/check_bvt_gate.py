@@ -15,7 +15,6 @@ def check_bvt_test_output(path: Path) -> tuple[int, str]:
         path,
         gate_label="BVT",
         allow_all_skipped_note_prefix="bvt:",
-        strict=True,
     )
 
 
@@ -24,7 +23,6 @@ def main() -> int:
         Path(require_env("TEST_OUTPUT_PATH")),
         gate_label="BVT",
         allow_all_skipped_note_prefix="bvt:",
-        strict=True,
     )
 
 

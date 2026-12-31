@@ -41,7 +41,6 @@ def check_test_output_json(
     *,
     gate_label: str,
     allow_all_skipped_note_prefix: str = "",
-    strict: bool = False,
 ) -> tuple[int, str]:
     """Return (exit_code, message).
 
@@ -51,8 +50,7 @@ def check_test_output_json(
     - FAILURE → fail when zero tests passed (red)
 
     Failed tests alone never fail the step: red is reserved for fatal outcomes
-    (no results, unreadable counts, or zero passing tests). ``strict`` is accepted
-    for backwards compatibility and is a no-op.
+    (no results, unreadable counts, or zero passing tests).
     """
     result = str(data.get("result", "")).strip().upper()
     note = str(data.get("note", "")).strip()
@@ -75,7 +73,6 @@ def check_test_output_json(
         and note.lower().startswith(prefix)
     ):
         return 0, note or f"{gate_label} skipped (nothing runnable)"
-    _ = strict  # partial failures stay yellow; never a hard fail by themselves
     if result == "SUCCESS":
         return 0, note or f"{gate_label} passed"
     if result == "WARNING" and successes > 0:
@@ -92,7 +89,6 @@ def check_test_output_file(
     *,
     gate_label: str,
     allow_all_skipped_note_prefix: str = "",
-    strict: bool = False,
 ) -> tuple[int, str]:
     data, err = load_test_output_json(path)
     if data is None:
@@ -101,7 +97,6 @@ def check_test_output_file(
         data,
         gate_label=gate_label,
         allow_all_skipped_note_prefix=allow_all_skipped_note_prefix,
-        strict=strict,
     )
 
 
@@ -110,7 +105,6 @@ def run_test_output_gate(
     *,
     gate_label: str,
     allow_all_skipped_note_prefix: str = "",
-    strict: bool = False,
 ) -> int:
     """Print gate message and return Tekton step exit code."""
     import sys
@@ -119,7 +113,6 @@ def run_test_output_gate(
         path,
         gate_label=gate_label,
         allow_all_skipped_note_prefix=allow_all_skipped_note_prefix,
-        strict=strict,
     )
     if ec == 0:
         print(msg, flush=True)
@@ -129,28 +122,24 @@ def run_test_output_gate(
 
 
 def main() -> int:
-    """Tekton step: enforce TEST_OUTPUT gate (BVT strict or component-style partial pass).
+    """Tekton step: enforce TEST_OUTPUT gate (BVT or component-style partial pass).
 
     Env:
         TEST_OUTPUT_PATH -- Tekton result file (required)
         GATE_LABEL -- e.g. BVT, Smoke (required)
-        GATE_STRICT -- accepted for compatibility; no-op (failed tests stay yellow)
         ALLOW_ALL_SKIPPED_NOTE_PREFIX -- e.g. bvt: for placeholder-only runs
     """
     import os
-    import sys
 
     from steps.tekton_util import require_env
 
     path = Path(require_env("TEST_OUTPUT_PATH"))
     gate_label = require_env("GATE_LABEL")
-    strict = os.environ.get("GATE_STRICT", "").strip().lower() in ("1", "true", "yes")
     allow_prefix = os.environ.get("ALLOW_ALL_SKIPPED_NOTE_PREFIX", "").strip()
     return run_test_output_gate(
         path,
         gate_label=gate_label,
         allow_all_skipped_note_prefix=allow_prefix,
-        strict=strict,
     )
 
 

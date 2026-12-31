@@ -12,7 +12,9 @@ from install.leaked_component_namespace_cleanup import cleanup_leaked_component_
 
 class LeakedComponentNamespaceCleanupTest(unittest.TestCase):
     def test_matches_known_component_patterns(self) -> None:
-        self.assertTrue(matches_leaked_component_test_namespace("openldap"))
+        # openldap (createIDP / htpasswd staging) must never be treated as leaked:
+        # opendatahub-tests reads openldap/openldap; deleting it breaks AI Gateway smoke.
+        self.assertFalse(matches_leaked_component_test_namespace("openldap"))
         self.assertTrue(matches_leaked_component_test_namespace("ovms-smoke"))
         self.assertTrue(matches_leaked_component_test_namespace("dspa-test"))
         self.assertTrue(matches_leaked_component_test_namespace("dspa-test-tscpmwt9"))
@@ -38,7 +40,7 @@ class LeakedComponentNamespaceCleanupTest(unittest.TestCase):
         def _oc_run(args, **kwargs):
             if args[0] == "delete":
                 self.assertEqual(args[1], "namespace")
-                self.assertEqual(set(args[2:-2]), {"openldap", "ovms-smoke"})
+                self.assertEqual(set(args[2:-2]), {"ovms-smoke"})
                 self.assertEqual(args[-2:], ["--ignore-not-found", "--wait=false"])
                 return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
             if "jsonpath" in " ".join(args):
@@ -49,7 +51,7 @@ class LeakedComponentNamespaceCleanupTest(unittest.TestCase):
 
         cleanup_leaked_component_test_namespaces()
 
-        unblock.assert_any_call("openldap")
+        self.assertEqual([call.args[0] for call in unblock.call_args_list], ["ovms-smoke"])
 
     @patch("install.e2e_namespace_bulk_delete.list_cluster_namespace_names")
     def test_skips_when_disabled(self, list_names) -> None:

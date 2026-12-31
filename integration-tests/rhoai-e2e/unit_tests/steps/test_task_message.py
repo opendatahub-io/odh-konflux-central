@@ -35,8 +35,8 @@ def test_task_message_wiring_present() -> None:
             assert "finally:" not in text, path.name
         _assert_task_message_wiring(text, label=path.name)
     pipe = _PIPELINE.read_text(encoding="utf-8")
-    # parse-pipeline-tests: inline print-run-context; resolve-component-run-flags: no TASK_MESSAGE.
-    _skip_task_message_specs = 2
+    # parse-pipeline-tests: inline print-run-context, no TASK_MESSAGE.
+    _skip_task_message_specs = 1
     assert pipe.count("      taskSpec:") - _skip_task_message_specs == pipe.count(_STEP_SUMMARY)
     _assert_task_message_wiring(pipe, label="rhoai-e2e-pipeline.yaml")
 

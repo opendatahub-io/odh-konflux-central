@@ -441,7 +441,7 @@ class RhoaiE2ERunner(
         if url_ann:
             return url_ann
         tests = self._pipelinerun_param_value(
-            data, "TEST_GATES", self._pipelinerun_param_value(data, "TESTS", "")
+            data, "TEST_GATES", ""
         )
         lines = resolve_artifacts_notification_lines(
             tests_csv=tests,

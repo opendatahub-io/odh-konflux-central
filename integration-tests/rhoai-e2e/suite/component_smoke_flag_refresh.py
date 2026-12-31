@@ -8,7 +8,7 @@ from typing import Any
 
 from suite.component_smoke_results import component_smoke_result_name
 
-# RHOAI 3.5+ granular ai_safety tasks get version-aware flags on resolve only
+# RHOAI 3.5+ granular ai_safety tasks get version-aware flags on prepare only
 # (not parse-pipeline-tests — Tekton result budget).
 AI_SAFETY_GRANULAR_IDS = frozenset(
     {
@@ -20,22 +20,22 @@ AI_SAFETY_GRANULAR_IDS = frozenset(
     }
 )
 
-_RESOLVE_PIPELINE_TASK = "resolve-component-run-flags"
+_PREPARE_PIPELINE_TASK = "opendatahub-tests-prepare"
 
 
 def catalog_ids_with_run_smoke_result(catalog_component_ids: tuple[str, ...]) -> tuple[str, ...]:
-    """Catalog ids that declare a dedicated RUN_SMOKE_<id> on resolve-component-run-flags."""
+    """Catalog ids that declare a dedicated RUN_SMOKE_<id> on opendatahub-tests-prepare."""
     return catalog_component_ids
 
 
 def parse_pipeline_run_smoke_result_ids(catalog_component_ids: tuple[str, ...]) -> tuple[str, ...]:
-    """Per-component RUN_SMOKE_<id> live on resolve-component-run-flags only (Tekton budget)."""
+    """Per-component RUN_SMOKE_<id> live on opendatahub-tests-prepare only (Tekton budget)."""
     return ()
 
 
 def run_smoke_when_expression(component_id: str) -> str:
     """PipelineTask ``when`` input for a catalog component smoke task."""
-    return f"$(tasks.{_RESOLVE_PIPELINE_TASK}.results.RUN_SMOKE_{component_id})"
+    return f"$(tasks.{_PREPARE_PIPELINE_TASK}.results.RUN_SMOKE_{component_id})"
 
 
 def compute_version_aware_run_smoke_flags(

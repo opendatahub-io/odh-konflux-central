@@ -134,7 +134,7 @@ def _write_component_smoke_results(
 
 
 def main() -> int:
-    tests_raw = os.environ.get("TEST_GATES", os.environ.get("TESTS", "")).strip()
+    tests_raw = os.environ.get("TEST_GATES", "").strip()
     components_raw = os.environ.get("COMPONENTS", "").strip()
     repo_root = os.environ.get("REPO_ROOT", "").strip()
     if not repo_root:

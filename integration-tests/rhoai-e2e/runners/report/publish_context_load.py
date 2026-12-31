@@ -49,13 +49,10 @@ def load_publish_context() -> PublishContext | None:
         prj, "CLUSTER_SOURCE", ""
     )
     test_gates = os.environ.get("TEST_GATES", "").strip() or pipelinerun_param_value(
-        prj, "TEST_GATES", pipelinerun_param_value(prj, "TESTS", "")
+        prj, "TEST_GATES", ""
     )
     pipeline_status = os.environ.get("PIPELINE_TASK_STATUS", "").strip() or pipeline_aggregate_status(prj)
-    fbcf_fallback = (
-        os.environ.get("RHOAI_FBC_NAME", "").strip()
-        or os.environ.get("FBCF_COMPONENT_NAME", "").strip()
-    )
+    fbcf_fallback = os.environ.get("RHOAI_FBC_NAME", "").strip()
     fbcf_image = task_result(taskruns, "extract-fbcf-image", "FBCF_IMAGE") or fbcf_fallback or "(unknown)"
     operator_name = os.environ.get("OPERATOR_NAME", "").strip() or pipelinerun_param_value(
         prj, "OPERATOR_NAME", "rhods-operator"

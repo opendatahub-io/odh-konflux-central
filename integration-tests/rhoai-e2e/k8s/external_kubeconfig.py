@@ -945,6 +945,16 @@ _PIPELINE_RUN_WIND_DOWN_REASONS = frozenset(
     }
 )
 
+# Reasons that mean "another run is winding down but its finally tasks may still be
+# using the cluster". Kept out of the default active set so start/assert paths are
+# unchanged; the stop path opts in via ``extra_active_reasons``.
+_PIPELINE_RUN_FINALLY_PHASE_REASONS = frozenset(
+    {
+        "StoppedRunningFinally",
+        "CancelledRunningFinally",
+    }
+)
+
 
 def _pipelinerun_succeeded_reason(item: dict) -> str:
     status = item.get("status") if isinstance(item.get("status"), dict) else {}
@@ -955,11 +965,14 @@ def _pipelinerun_succeeded_reason(item: dict) -> str:
     return ""
 
 
-def _pipelinerun_is_active(item: dict) -> bool:
+def _pipelinerun_is_active(item: dict, extra_active_reasons: frozenset[str] | None = None) -> bool:
     status = item.get("status") if isinstance(item.get("status"), dict) else {}
     if status.get("completionTime"):
         return False
     reason = _pipelinerun_succeeded_reason(item)
+    if extra_active_reasons and reason in extra_active_reasons:
+        # Finally-phase runs without completionTime are still using the cluster.
+        return True
     if reason in _PIPELINE_RUN_WIND_DOWN_REASONS:
         return False
     if "cancel" in reason.lower() or "stopping" in reason.lower():
@@ -967,9 +980,9 @@ def _pipelinerun_is_active(item: dict) -> bool:
     return True
 
 
-def _pipelinerun_holds_external_cluster(item: dict) -> bool:
+def _pipelinerun_holds_external_cluster(item: dict, extra_active_reasons: frozenset[str] | None = None) -> bool:
     """True when this run has started Tekton work and may use the shared external cluster."""
-    if not _pipelinerun_is_active(item):
+    if not _pipelinerun_is_active(item, extra_active_reasons):
         return False
     reason = _pipelinerun_succeeded_reason(item)
     if reason in PENDING_REASONS:
@@ -1080,6 +1093,7 @@ def list_active_pipelineruns_for_external_cluster(
     cluster_source: str,
     cluster_id: str = "",
     exclude_name: str = "",
+    extra_active_reasons: frozenset[str] | None = None,
 ) -> list[str] | None:
     """Incomplete rhoai-e2e PipelineRuns on the same physical external cluster.
 
@@ -1115,7 +1129,7 @@ def list_active_pipelineruns_for_external_cluster(
             continue
         if name == exclude:
             continue
-        if not _pipelinerun_holds_external_cluster(item):
+        if not _pipelinerun_holds_external_cluster(item, extra_active_reasons):
             continue
         if not _pipelinerun_matches_external_cluster(
             item,
@@ -1140,6 +1154,7 @@ def wait_for_external_cluster_idle(
     force: bool = False,
     timeout_sec: int = DEFAULT_CLUSTER_IDLE_WAIT_SEC,
     poll_interval_sec: int = DEFAULT_CLUSTER_IDLE_POLL_SEC,
+    extra_active_reasons: frozenset[str] | None = None,
 ) -> None:
     """Wait until no other rhoai-e2e run holds the same external cluster (Jenkins resource-lock style).
 
@@ -1168,6 +1183,7 @@ def wait_for_external_cluster_idle(
             cluster_source=source,
             cluster_id=target_id,
             exclude_name=(exclude_pipelinerun or "").strip(),
+            extra_active_reasons=extra_active_reasons,
         )
         if active is None:
             raise AppError(

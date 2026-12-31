@@ -449,7 +449,7 @@ class EmitComponentTestOutputTest(unittest.TestCase):
             self.assertEqual(payload["result"], "FAILURE")
             self.assertEqual(payload["successes"], 0)
             self.assertEqual(payload["failures"], 1)
-            ec, _msg = check_test_output_json(payload, gate_label="BVT", strict=True)
+            ec, _msg = check_test_output_json(payload, gate_label="BVT")
             self.assertEqual(ec, 1)
 
     def test_bvt_operator_precheck_failure_stays_warning(self) -> None:
@@ -476,7 +476,7 @@ class EmitComponentTestOutputTest(unittest.TestCase):
             self.assertEqual(payload["successes"], 1)
             self.assertEqual(payload["failures"], 1)
             # Some tests failed but one passed: yellow at task level, never a gate failure.
-            ec, _msg = check_test_output_json(payload, gate_label="BVT", strict=True)
+            ec, _msg = check_test_output_json(payload, gate_label="BVT")
             self.assertEqual(ec, 0)
 
     def test_component_aggregate_excludes_bvt_and_allows_tier_skips(self) -> None:
